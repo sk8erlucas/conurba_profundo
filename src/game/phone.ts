@@ -142,13 +142,20 @@ export class Phone {
   }
   setOptions(o: string[] | null) {
     this.options = o;
-    this.hover = -1;
+    this.hover = o ? 0 : -1;
     this.dirty = true;
   }
   setDraft(d: string) {
     this.draft = d;
     this.dirty = true;
   }
+  /** mover la selección (+1 abajo, -1 arriba) */
+  moveSelection(delta: number) {
+    if (!this.options) return;
+    const n = this.options.length;
+    this.setHover((((this.hover < 0 ? 0 : this.hover) + delta) % n + n) % n);
+  }
+
   setHover(i: number) {
     if (i !== this.hover) {
       this.hover = i;
@@ -347,7 +354,7 @@ export class Phone {
     if (this.options) {
       const oh = 92;
       const gap = 14;
-      const total = this.options.length * (oh + gap);
+      const total = this.options.length * (oh + gap) + 44;
       let y = H - total - 10;
       g.fillStyle = '#111b21';
       g.fillRect(0, y - 20, W, H - y + 20);
@@ -367,9 +374,12 @@ export class Phone {
         g.stroke();
         g.fillStyle = i === this.hover ? '#0b141a' : '#e9edef';
         g.font = `500 28px ${FONT}`;
-        g.fillText(o, W / 2, y + oh / 2 + 10);
+        g.fillText(`${i + 1} · ${o}`, W / 2, y + oh / 2 + 10);
         y += oh + gap;
       });
+      g.fillStyle = '#8696a0';
+      g.font = `400 21px ${FONT}`;
+      g.fillText('Mouse / rueda / 1-2-3 para elegir · Click para enviar', W / 2, y + 16);
       bottom = H - total - 50;
     } else {
       g.fillStyle = '#1f2c34';

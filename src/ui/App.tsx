@@ -34,6 +34,8 @@ export function App({ onStart, onResume }: Props) {
           </p>
           <p class="controls">
             <b>W</b> avanzar · <b>S</b> retroceder · <b>Mouse</b> mirar · <b>Click</b> usar · <b>Click derecho</b> guardar celular · <b>Esc</b> pausa
+            <br />
+            Con el celular: <b>mové el mouse</b>, <b>rueda</b> o <b>1-2-3</b> para elegir · <b>Click</b> o <b>Enter</b> para enviar
           </p>
         </div>
       )}

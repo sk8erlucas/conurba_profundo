@@ -35,7 +35,7 @@ export class Game {
   post: Post;
   scene1: Scene1;
 
-  private clock = new THREE.Clock();
+  private timer = new THREE.Timer();
   private started = false;
   private paused = false;
   private time = 0;
@@ -43,6 +43,7 @@ export class Game {
   private fadeSpeed = 0.5;
   private interactables: Interactable[] = [];
   private raycaster = new THREE.Raycaster();
+  private selAccum = 0;
   private center = new THREE.Vector2();
 
   constructor(container: HTMLElement) {
@@ -52,7 +53,7 @@ export class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = Number(params.get('exp') ?? 1.1);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.01, 450);
@@ -100,7 +101,6 @@ export class Game {
         const i = phone.hitOption(hit.uv);
         if (i >= 0) this.scene1.onChoose(i);
       },
-      hover: (hit) => phone.setHover(hit ? phone.hitOption(hit.uv) : -1),
     });
     this.interactables.push({
       object: car.screen,
@@ -184,6 +184,7 @@ export class Game {
     if (s !== undefined) this.car.s = s;
     this.car.lookYaw = n('yaw') ?? 0;
     this.car.lookPitch = n('pitch') ?? -0.05;
+    if (params.has('figure')) this.world.figure.visible = true;
     if (params.has('phone')) {
       this.phone.mode = 'chat';
       this.phone.messages = [
@@ -199,7 +200,8 @@ export class Game {
 
   private loop = () => {
     requestAnimationFrame(this.loop);
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    this.timer.update();
+    const dt = Math.min(this.timer.getDelta(), 0.05);
     if (this.started && !this.paused) this.update(dt);
     else if (!this.started) {
       // pantalla de título: la cámara mira despacito
@@ -223,7 +225,8 @@ export class Game {
     this.time += dt;
     const { car, input, phone, gps, world, audio, scene1 } = this;
 
-    const lurched = car.update(dt, input, scene1.blocked);
+    const choosing = phone.state === 'hand' && !!phone.options;
+    const lurched = car.update(dt, input, scene1.blocked, !choosing);
     if (lurched) scene1.onLurch();
     if (phone.update(dt)) audio.buzz();
     phone.clock = gps.clock;
@@ -238,6 +241,39 @@ export class Game {
       phone.putDown();
       scene1.onPhoneDown();
     }
+
+    // elegir respuesta en el celular: sin cursor (pointer lock), así que se elige
+    // moviendo el mouse arriba/abajo, con la rueda, flechas o 1-2-3; click/Enter envía
+    if (choosing) {
+      this.selAccum += input.mouseDY;
+      if (Math.abs(this.selAccum) > 55) {
+        phone.moveSelection(Math.sign(this.selAccum));
+        this.selAccum = 0;
+        audio.click();
+      }
+      if (input.wheel) {
+        phone.moveSelection(input.wheel);
+        audio.click();
+      }
+      if (input.pressed.has('ArrowDown')) phone.moveSelection(1);
+      if (input.pressed.has('ArrowUp')) phone.moveSelection(-1);
+      for (const [k, i] of [
+        ['Digit1', 0],
+        ['Digit2', 1],
+        ['Digit3', 2],
+        ['Numpad1', 0],
+        ['Numpad2', 1],
+        ['Numpad3', 2],
+      ] as const)
+        if (input.pressed.has(k)) phone.setHover(i);
+      const send = input.clicked || input.pressed.has('Enter') || input.pressed.has('Space') || input.pressed.has('NumpadEnter');
+      const digit = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].some((k) => input.pressed.has(k));
+      if ((send || digit) && phone.hover >= 0) scene1.onChoose(phone.hover);
+      hint.value = 'Elegí con el mouse · Click para enviar';
+      input.endFrame();
+      return;
+    }
+    this.selAccum = 0;
 
     // interacción: rayo desde el centro de la pantalla
     this.raycaster.setFromCamera(this.center, this.camera);

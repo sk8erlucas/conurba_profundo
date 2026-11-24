@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "package:itch": "npm run build && python scripts/package_itch.py"
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",

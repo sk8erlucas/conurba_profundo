@@ -20,6 +20,8 @@ Abrí http://localhost:5173 y apretá **Arrancar**.
 | **Mouse** | Mirar |
 | **Click** | Usar: agarrar el celular, responder, pantalla del GPS, luces, radio, bocina |
 | **Click derecho** | Guardar el celular |
+| **Mouse arriba/abajo, rueda, flechas o 1-2-3** | Elegir respuesta con el celular en la mano |
+| **Click / Enter** | Enviar respuesta |
 | **Esc** | Pausa |
 
 ## Estado
@@ -53,6 +55,14 @@ src/
 plan/                 plan del proyecto, decisiones y fases
 ```
 
+## Subir a itch.io
+
+```bash
+npm run package:itch
+```
+
+Genera `itch/conurba-profundo-web.zip`. Textos, portada y capturas en [itch/](itch/ITCH.md).
+
 ## Modo debug (para capturas)
 
 `?debug` arranca sin pantalla de título. Parámetros extra:
@@ -62,5 +72,6 @@ plan/                 plan del proyecto, decisiones y fases
 - `&yaw=0.5&pitch=-0.3` hacia dónde mira la cámara (radianes)
 - `&phone` arranca con el celular en la mano
 - `&exp=1.4` exposición
+- `&figure` muestra la silueta
 
 Ejemplo: http://localhost:5173/?debug&green&s=120

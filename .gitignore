@@ -3,3 +3,6 @@ dist
 *.log
 .DS_Store
 assets-src/**/*.blend1
+
+# paquete de itch.io (se regenera con npm run package:itch)
+itch/*.zip

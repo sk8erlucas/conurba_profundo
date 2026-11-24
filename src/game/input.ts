@@ -4,6 +4,7 @@ export class Input {
   pressed = new Set<string>();
   mouseDX = 0;
   mouseDY = 0;
+  wheel = 0;
   clicked = false;
   rightClicked = false;
   locked = false;
@@ -29,6 +30,13 @@ export class Input {
       if (e.button === 2) this.rightClicked = true;
     });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.locked) this.wheel += Math.sign(e.deltaY);
+      },
+      { passive: true },
+    );
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.el;
       onLockChange(this.locked);
@@ -60,7 +68,7 @@ export class Input {
 
   endFrame() {
     this.pressed.clear();
-    this.mouseDX = this.mouseDY = 0;
+    this.mouseDX = this.mouseDY = this.wheel = 0;
     this.clicked = this.rightClicked = false;
   }
 }
