@@ -1,0 +1,113 @@
+# Fases de desarrollo
+
+Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la anterior.
+
+---
+
+## Fase 0 — Decisiones y setup
+**Meta:** proyecto creado, corre una escena vacía en el navegador.
+
+- [ ] Responder todas las decisiones de [00-decisiones.md](00-decisiones.md)
+- [x] `git init` (falta el repo en GitHub → `D-17`)
+- [x] Crear proyecto según stack (`D-01`, `D-02`)
+- [ ] Estructura de carpetas: `src/game/`, `src/ui/`, `public/models/`, `public/audio/`, `assets-src/` (originales sin optimizar)
+- [x] Canvas Three.js a pantalla completa + render loop
+- [x] Cámara en primera persona + Pointer Lock (mirar con mouse)
+- [x] `CREDITS.md` creado
+- [ ] Deploy de prueba (`D-16`) para ver que corre online
+
+**Entregable:** abrís la URL y mirás alrededor en un plano gris.
+
+---
+
+## Fase 1 — Prototipo escena del semáforo (en cubos)
+**Meta:** toda la mecánica de la escena 1 funcionando con cubos, sin arte.
+
+- [x] Auto con interior procedural (tablero, volante, parantes); semáforo con visera; barrio procedural
+- [x] Control del auto: **W avanza, S retrocede, dobla solo** sobre el camino (`D-05`)
+- [x] Máquina de estados de la escena: `ROJO → MENSAJE → RESPONDIENDO → ESTÁTICA → VERDE`
+- [x] Bloqueo de W en rojo + feedback (`D-10`)
+- [x] **Celular 3D** que se agarra con click; pantalla = canvas como textura; click por UV (`D-08`)
+- [x] Chat con mensajes que entran con delay y "escribiendo…"
+- [x] Opciones de respuesta seleccionables
+- [x] Efecto de estática en la pantalla del celular + sacudón de imagen + sonido
+- [x] Mensaje cambiado + respuesta de los amigos
+- [x] Semáforo a verde → se puede avanzar
+
+- [x] **Pantalla táctil con GPS**: mapa, voz, recálculo que te deja metros atrás (`D-23`)
+- [x] Perillas: luces, radio (cumbia sintetizada con estática), bocina
+- [x] Evento raro si insistís con W: el farol parpadea y aparece una silueta
+- [ ] **Playtest tuyo** de la escena
+
+**Entregable:** la escena 1 se juega de punta a punta. ✅ Primera versión lista (2026-11-23).
+
+---
+
+## Fase 2 — Atmósfera
+**Meta:** que dé miedo aunque todavía sea gris.
+
+- [x] Oscuridad: luz ambiente casi nula, faroles de sodio naranjas, faros del auto
+- [x] Niebla (`FogExp2`)
+- [~] Post-proceso realista (`D-06`) — hecho: bloom, grano, viñeta, aberración; falta SSAO —: tone mapping ACES/AgX, grano sutil, viñeta, bloom en faroles y semáforo, aberración cromática leve, SSAO (opcional)
+- [ ] Asfalto mojado con reflejos de los faroles
+- [x] Audio base: Web Audio, ambiente en loop, ralentí del motor
+- [x] Audio 3D posicional (HRTF): perro a la izquierda, moto que pasa
+- [x] Celular: vibración, notificación, sonido de estática
+- [x] Pantalla de título + aviso "jugá con auriculares, a oscuras"
+- [ ] Pantalla de carga con progreso (hace falta cuando haya modelos GLB)
+
+**Entregable:** escena 1 con clima. Probarla con alguien a oscuras.
+
+---
+
+## Fase 3 — Arte de la escena 1
+**Meta:** la esquina del conurbano se ve real.
+
+- [ ] Bajar y registrar assets de la "lista imprescindible" de [02-assets-3d.md](02-assets-3d.md)
+- [ ] Pipeline Blender → GLB → `gltf-transform optimize`
+- [ ] Hornear luces (lightmaps) de la esquina en Blender
+- [ ] Medir FPS en una compu floja: si no llega a 60, bajar texturas/sombras antes de seguir
+- [ ] Interior del auto (volante, tablero, espejo retrovisor)
+- [ ] Semáforo, poste, cables, casas, paredón con pintadas
+- [ ] Texturas de fotos propias (si `D-09` = sí)
+- [ ] Celular final (modelo 3D o UI 2D) (`D-08`)
+- [ ] Estática final como shader
+
+**Entregable:** escena 1 terminada. **Primer hito publicable** (se puede mostrar en redes).
+
+---
+
+## Fase 4 — El recorrido
+**Meta:** encadenar escenas 2 a 9 (según `D-13`).
+
+- [ ] Sistema de escenas/tramos con carga progresiva (la siguiente se carga mientras jugás la actual)
+- [ ] Transiciones (fundido a negro, túnel de árboles, curva)
+- [ ] Sistema de eventos/triggers por posición ("al pasar por acá, sucede X")
+- [ ] Sistema de diálogo/chat reutilizable (el grupo sigue escribiendo durante el viaje)
+- [ ] Escena por escena: blockout → mecánica → atmósfera → arte (repetir Fases 1-3 en chico)
+- [ ] Bajarse del auto y caminar (si `D-05` lo incluye)
+- [ ] NPCs y amenazas (`D-07`)
+- [ ] Jump scares 2D y 3D
+
+**Entregable:** el juego de principio a fin.
+
+---
+
+## Fase 5 — Final y pulido
+- [ ] Final(es) (`D-14`)
+- [ ] Guardado de progreso (localStorage)
+- [ ] Menú de opciones: volumen, sensibilidad del mouse, brillo, calidad gráfica
+- [ ] Idiomas (`D-15`)
+- [ ] Créditos (con todos los CC-BY)
+- [ ] Optimización: medir FPS en compu floja, bajar texturas, luces horneadas
+- [ ] Soporte móvil/joystick (si `D-18`)
+- [ ] Playtest con 3-5 personas, anotar dónde se asustan y dónde se aburren
+
+---
+
+## Fase 6 — Lanzamiento
+- [ ] Dominio (`D-16`)
+- [ ] Imagen OG para compartir, título y descripción
+- [ ] Trailer corto / gif de la escena del semáforo
+- [ ] Publicar en itch.io además de la web propia (opcional)
+- [ ] Revisar licencias de todos los assets una última vez

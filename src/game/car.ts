@@ -1,0 +1,309 @@
+import * as THREE from 'three';
+import { RoadPath } from './path';
+import { Input } from './input';
+import { clamp } from './rng';
+
+const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o });
+
+/**
+ * Auto en primera persona "sobre rieles": W avanza, S retrocede, dobla solo.
+ * El origen del grupo está en el piso, debajo de la cabeza del conductor.
+ * El auto es de volante a la izquierda; el centro del auto queda a +0.4 m en X.
+ */
+export class Car {
+  group = new THREE.Group();
+  head = new THREE.Object3D();
+  s: number;
+  speed = 0;
+  yaw = 0;
+  lookYaw = 0;
+  lookPitch = -0.05;
+  headlightsOn = true;
+  throttle = 0;
+
+  phoneRest = new THREE.Object3D();
+  screen: THREE.Mesh;
+  headlightKnob: THREE.Mesh;
+  radioKnob: THREE.Mesh;
+  hornHub: THREE.Mesh;
+
+  private wheel = new THREE.Group();
+  private needle: THREE.Mesh;
+  private lights: THREE.SpotLight[] = [];
+  private lurchX = 0;
+  private lurchV = 0;
+  private steer = 0;
+  private prevYaw = 0;
+  private bumpT = 0;
+
+  constructor(
+    camera: THREE.PerspectiveCamera,
+    private path: RoadPath,
+  ) {
+    this.s = path.startS;
+    this.group.rotation.order = 'YXZ';
+    this.head.rotation.order = 'YXZ';
+    this.head.position.set(0, 1.18, 0);
+    this.group.add(this.head);
+    this.head.add(camera);
+
+    const plastic = std({ color: 0x141414, roughness: 0.9 });
+    const plastic2 = std({ color: 0x1d1c1a, roughness: 0.75 });
+    const paint = std({ color: 0x3a2618, roughness: 0.45, metalness: 0.3 }); // un auto viejo color marrón
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
+      this.group.add(m);
+      return m;
+    };
+    const beam = (a: THREE.Vector3, b: THREE.Vector3, t: number, mat: THREE.Material) => {
+      const len = a.distanceTo(b);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(t, len, t), mat);
+      m.position.copy(a).add(b).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      this.group.add(m);
+    };
+
+    // tablero
+    add(new THREE.BoxGeometry(1.75, 0.28, 0.5), plastic, 0.4, 0.84, -0.85);
+    add(new THREE.BoxGeometry(1.75, 0.04, 0.35), plastic2, 0.4, 0.99, -0.95);
+    add(new THREE.BoxGeometry(0.42, 0.07, 0.2), plastic, 0, 1.0, -0.7); // visera de instrumentos
+    // capot (se ve un poco por arriba del tablero)
+    add(new THREE.BoxGeometry(1.65, 0.05, 1.7), paint, 0.4, 0.95, -1.95, 0.05);
+    // parantes y techo
+    const L = -0.47;
+    const R = 1.27;
+    beam(new THREE.Vector3(L, 0.98, -1.12), new THREE.Vector3(L, 1.5, -0.42), 0.07, plastic);
+    beam(new THREE.Vector3(R, 0.98, -1.12), new THREE.Vector3(R, 1.5, -0.42), 0.07, plastic);
+    beam(new THREE.Vector3(L, 0.5, 0.45), new THREE.Vector3(L, 1.52, 0.45), 0.09, plastic);
+    beam(new THREE.Vector3(R, 0.5, 0.45), new THREE.Vector3(R, 1.52, 0.45), 0.09, plastic);
+    add(new THREE.BoxGeometry(1.8, 0.04, 1.3), std({ color: 0x2a2620, roughness: 1 }), 0.4, 1.53, 0.2);
+    add(new THREE.BoxGeometry(1.8, 0.07, 0.08), plastic, 0.4, 1.5, -0.42);
+    // puertas
+    add(new THREE.BoxGeometry(0.06, 0.6, 1.6), plastic2, L - 0.01, 0.69, -0.32);
+    add(new THREE.BoxGeometry(0.06, 0.6, 1.6), plastic2, R + 0.01, 0.69, -0.32);
+    add(new THREE.BoxGeometry(0.08, 0.04, 1.6), plastic, L, 0.99, -0.32);
+    add(new THREE.BoxGeometry(0.08, 0.04, 1.6), plastic, R, 0.99, -0.32);
+    // piso, consola, asientos
+    add(new THREE.BoxGeometry(1.75, 0.05, 1.8), plastic, 0.4, 0.15, -0.3);
+    add(new THREE.BoxGeometry(0.26, 0.5, 0.75), plastic2, 0.42, 0.42, -0.25);
+    add(new THREE.BoxGeometry(0.52, 0.12, 0.52), std({ color: 0x2b211a }), 0.88, 0.45, 0.15);
+    add(new THREE.BoxGeometry(0.52, 0.65, 0.1), std({ color: 0x2b211a }), 0.88, 0.82, 0.44, -0.12);
+    // palanca de cambios
+    add(new THREE.CylinderGeometry(0.012, 0.012, 0.2), plastic, 0.42, 0.77, -0.02);
+    add(new THREE.SphereGeometry(0.03, 10, 8), plastic2, 0.42, 0.88, -0.02);
+    // espejo retrovisor
+    add(new THREE.BoxGeometry(0.24, 0.07, 0.02), std({ color: 0x0a0a0a, roughness: 0.1, metalness: 0.9 }), 0.42, 1.4, -0.58, 0.15);
+    add(new THREE.CylinderGeometry(0.008, 0.008, 0.1), plastic, 0.42, 1.47, -0.6);
+    // rosario colgando del espejo (detalle de auto de barrio)
+    const beadMat = std({ color: 0x6a5a40 });
+    for (let i = 0; i < 7; i++) add(new THREE.SphereGeometry(0.007, 6, 4), beadMat, 0.42 + Math.sin(i * 0.9) * 0.012, 1.36 - i * 0.022, -0.58);
+    // parabrisas sucio
+    const glass = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.75, 0.86),
+      new THREE.MeshStandardMaterial({ color: 0x8090a0, transparent: true, opacity: 0.07, roughness: 0.05, metalness: 0.5, depthWrite: false }),
+    );
+    glass.position.set(0.4, 1.24, -0.77);
+    glass.rotation.x = -0.9;
+    this.group.add(glass);
+
+    // volante
+    this.wheel.position.set(0, 0.97, -0.5);
+    this.wheel.rotation.x = -0.35;
+    this.group.add(this.wheel);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.016, 10, 40), plastic2);
+    this.wheel.add(ring);
+    for (const a of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.17, 0.012), plastic2);
+      spoke.position.set(Math.sin(a) * 0.09, -Math.cos(a) * 0.09, 0);
+      spoke.rotation.z = a;
+      this.wheel.add(spoke);
+    }
+    this.hornHub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16), plastic);
+    this.hornHub.rotation.x = Math.PI / 2;
+    this.wheel.add(this.hornHub);
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.3), plastic);
+    column.position.set(0, -0.06, -0.15);
+    column.rotation.x = Math.PI / 2 - 0.35;
+    this.wheel.add(column);
+
+    // instrumentos (velocímetro con aguja)
+    const gc = document.createElement('canvas');
+    gc.width = 512;
+    gc.height = 192;
+    const g = gc.getContext('2d')!;
+    g.fillStyle = '#050505';
+    g.fillRect(0, 0, 512, 192);
+    for (const [cx, label] of [
+      [140, 'km/h'],
+      [372, 'x1000 rpm'],
+    ] as const) {
+      g.strokeStyle = '#8fdcb0';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(cx, 100, 80, Math.PI * 0.75, Math.PI * 2.25);
+      g.stroke();
+      for (let i = 0; i <= 10; i++) {
+        const a = Math.PI * 0.75 + (i / 10) * Math.PI * 1.5;
+        g.beginPath();
+        g.moveTo(cx + Math.cos(a) * 70, 100 + Math.sin(a) * 70);
+        g.lineTo(cx + Math.cos(a) * 80, 100 + Math.sin(a) * 80);
+        g.stroke();
+      }
+      g.fillStyle = '#8fdcb0';
+      g.font = '18px monospace';
+      g.textAlign = 'center';
+      g.fillText(label, cx, 150);
+    }
+    const gtex = new THREE.CanvasTexture(gc);
+    gtex.colorSpace = THREE.SRGBColorSpace;
+    const gauges = add(
+      new THREE.PlaneGeometry(0.34, 0.13),
+      new THREE.MeshStandardMaterial({ map: gtex, emissiveMap: gtex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.4 }),
+      0,
+      0.93,
+      -0.585,
+      -0.25,
+    );
+    this.needle = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.045, 0.002), new THREE.MeshBasicMaterial({ color: 0xff5530 }));
+    this.needle.geometry.translate(0, 0.022, 0);
+    this.needle.position.set(-0.078, 0.003, 0.002);
+    gauges.add(this.needle);
+
+    // pantalla táctil (el GPS pone su textura)
+    add(new THREE.BoxGeometry(0.27, 0.18, 0.03), plastic, 0.42, 0.9, -0.585, -0.25);
+    this.screen = add(new THREE.PlaneGeometry(0.25, 0.156), new THREE.MeshBasicMaterial({ color: 0x000000 }), 0.42, 0.9, -0.567, -0.25);
+
+    // perillas
+    this.headlightKnob = add(new THREE.CylinderGeometry(0.024, 0.024, 0.03, 16), std({ color: 0x2a2a2a, roughness: 0.5 }), -0.32, 0.88, -0.585, Math.PI / 2 - 0.25);
+    this.radioKnob = add(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 16), std({ color: 0x2a2a2a, roughness: 0.5 }), 0.42, 0.78, -0.585, Math.PI / 2 - 0.25);
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0x3fff9a });
+    const led = new THREE.Mesh(new THREE.CircleGeometry(0.004, 8), ledMat);
+    led.position.set(0, 0.016, 0);
+    led.rotation.x = -Math.PI / 2;
+    this.headlightKnob.add(led);
+
+    // el celular descansa en la consola, boca arriba
+    this.phoneRest.position.set(0.42, 0.68, -0.3);
+    this.phoneRest.rotation.set(-Math.PI / 2, 0, 0.35);
+    this.group.add(this.phoneRest);
+
+    // faros
+    for (const x of [-0.05, 0.85]) {
+      const sp = new THREE.SpotLight(0xfff1d6, 320, 60, 0.5, 0.55, 1.3);
+      sp.position.set(x, 0.7, -2.6);
+      sp.target.position.set(x + (x > 0.4 ? 0.6 : -0.4), 0, -24);
+      this.group.add(sp, sp.target);
+      this.lights.push(sp);
+    }
+    this.lights[0].castShadow = true;
+    this.lights[0].shadow.mapSize.set(1024, 1024);
+    this.lights[0].shadow.camera.near = 0.5;
+    this.lights[0].shadow.camera.far = 60;
+    this.lights[0].shadow.bias = -0.0005;
+
+    // luz tenue del tablero
+    const dash = new THREE.PointLight(0x60d0a0, 0.06, 1.3, 2);
+    dash.position.set(0.15, 1.0, -0.55);
+    this.group.add(dash);
+
+    this.place(0);
+  }
+
+  setScreenTexture(tex: THREE.Texture) {
+    const m = this.screen.material as THREE.MeshBasicMaterial;
+    m.map = tex;
+    m.color.setHex(0xb0b0b0);
+    m.needsUpdate = true;
+  }
+
+  toggleHeadlights() {
+    this.headlightsOn = !this.headlightsOn;
+    for (const l of this.lights) l.visible = this.headlightsOn;
+    return this.headlightsOn;
+  }
+
+  /** devuelve true si en este frame el auto dio el "tironcito" contra el semáforo */
+  update(dt: number, input: Input, blocked: boolean, allowLook = true): boolean {
+    // mirar con el mouse
+    if (allowLook) {
+      this.lookYaw = clamp(this.lookYaw - input.mouseDX * 0.0022, -1.9, 1.9);
+      this.lookPitch = clamp(this.lookPitch - input.mouseDY * 0.0022, -1.25, 1.0);
+    }
+
+    const w = input.forward();
+    const back = input.back();
+    this.throttle += ((w ? 1 : 0) - this.throttle) * Math.min(1, dt * 6);
+    let acc: number;
+    if (w) acc = this.speed < 0 ? 8 : 3.0;
+    else if (back) acc = this.speed > 0 ? -7 : -2;
+    else {
+      acc = -Math.sign(this.speed) * 1.8;
+      if (Math.abs(this.speed) < 0.15) {
+        this.speed = 0;
+        acc = 0;
+      }
+    }
+    this.speed = clamp(this.speed + acc * dt, -3, 9);
+    let ns = this.s + this.speed * dt;
+    let lurched = false;
+    const stop = this.path.stopS;
+    if (blocked && this.s <= stop + 0.01 && ns > stop) {
+      ns = stop;
+      this.speed = 0;
+    }
+    if (blocked && this.s >= stop - 0.08 && this.s <= stop + 0.5 && input.forwardPressed()) {
+      this.lurchV = 1.5;
+      lurched = true;
+    }
+    if (ns < 0) {
+      ns = 0;
+      this.speed = 0;
+    }
+    if (ns > this.path.length - 2) {
+      ns = this.path.length - 2;
+      this.speed = 0;
+    }
+    this.s = ns;
+
+    // resorte del tironcito
+    this.lurchV += (-70 * this.lurchX - 9 * this.lurchV) * dt;
+    this.lurchX += this.lurchV * dt;
+
+    this.place(dt);
+    return lurched;
+  }
+
+  private place(dt: number) {
+    const p = this.path.pointAt(this.s);
+    const t = this.path.tangentAt(this.s);
+    const right = this.path.rightAt(this.s);
+    this.yaw = Math.atan2(-t.x, -t.z);
+    this.group.position.copy(p).addScaledVector(right, 1.35).addScaledVector(t, this.lurchX * 0.35);
+
+    // pozos en la tierra
+    const dirt = this.s > this.path.asphaltEnd;
+    const sp = Math.min(1, Math.abs(this.speed) / 6);
+    this.bumpT += Math.abs(this.speed) * dt;
+    const amp = (dirt ? 0.022 : 0.006) * sp;
+    const bump = (Math.sin(this.bumpT * 2.3) * 0.6 + Math.sin(this.bumpT * 5.1 + 1.3) * 0.4) * amp;
+    const idle = Math.sin(performance.now() * 0.045) * 0.0012; // motor en ralentí
+    this.group.rotation.set(-this.lurchX * 0.05, this.yaw, bump * 0.8);
+    this.head.position.y = 1.18 + bump + idle;
+
+    // el volante gira solo con las curvas
+    if (dt > 0) {
+      let dy = this.yaw - this.prevYaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      const target = clamp((dy / dt) * 3.5 * Math.sign(this.speed || 1), -2.6, 2.6);
+      this.steer += (target - this.steer) * Math.min(1, dt * 5);
+    }
+    this.prevYaw = this.yaw;
+    this.wheel.rotation.set(-0.35, 0, 0);
+    this.wheel.rotateZ(this.steer);
+
+    this.needle.rotation.z = 2.3 - (Math.abs(this.speed) / 10) * 2.6;
+    this.head.rotation.set(this.lookPitch - this.lurchX * 0.25, this.lookYaw, 0);
+  }
+}

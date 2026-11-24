@@ -1,0 +1,66 @@
+# Conurba Profundo 3D
+
+Juego de terror en primera persona, en el navegador. **the_teacher** (Diego) tiene que cruzar el conurbano profundo de noche para llegar a su casa en el country a jugar al Age con los pibes.
+
+> 🎧 Jugá con auriculares, solo y a oscuras.
+
+## Correrlo
+
+```bash
+npm install
+npm run dev
+```
+
+Abrí http://localhost:5173 y apretá **Arrancar**.
+
+| Control | Acción |
+|---|---|
+| **W** | Avanzar (el auto dobla solo y sigue el camino) |
+| **S** | Frenar / retroceder |
+| **Mouse** | Mirar |
+| **Click** | Usar: agarrar el celular, responder, pantalla del GPS, luces, radio, bocina |
+| **Click derecho** | Guardar el celular |
+| **Esc** | Pausa |
+
+## Estado
+
+Prototipo de la **Escena 1 (el semáforo)**. Arte procedural, sin modelos externos todavía. Ver el plan en [plan/](plan/README.md).
+
+## Stack
+
+- [Three.js](https://threejs.org) (WebGL) + post-proceso (bloom, grano, viñeta, aberración)
+- [Preact](https://preactjs.com) + Signals para la interfaz encima del 3D
+- [Vite](https://vite.dev) + TypeScript
+- Audio 100% sintetizado con Web Audio API (paneo HRTF 3D). Voz del GPS con `speechSynthesis`.
+
+## Estructura
+
+```
+src/
+  main.tsx            arranque
+  game/
+    Game.ts           loop, render, interacción (raycast desde la mira)
+    scene1.ts         guion de la escena del semáforo
+    car.ts            auto en primera persona sobre rieles
+    phone.ts          celular 3D con chat (canvas como textura)
+    gps.ts            pantalla táctil con mapa + voz + recálculo
+    world.ts          barrio procedural: casas, calles, postes, cables, semáforo
+    path.ts           recorrido y calles
+    textures.ts       texturas generadas por código (ladrillo hueco, chapa, tierra…)
+    audio.ts          motor, viento, perros, estática, radio, sustos
+    post.ts           efectos de imagen
+  ui/                 título, pausa, subtítulos, mira
+plan/                 plan del proyecto, decisiones y fases
+```
+
+## Modo debug (para capturas)
+
+`?debug` arranca sin pantalla de título. Parámetros extra:
+
+- `&green` salta directo a manejar
+- `&s=60` pone el auto a 60 m del inicio
+- `&yaw=0.5&pitch=-0.3` hacia dónde mira la cámara (radianes)
+- `&phone` arranca con el celular en la mano
+- `&exp=1.4` exposición
+
+Ejemplo: http://localhost:5173/?debug&green&s=120

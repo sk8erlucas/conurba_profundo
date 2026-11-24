@@ -1,0 +1,493 @@
+import * as THREE from 'three';
+
+/**
+ * Todo el sonido es sintetizado con Web Audio (como hace midu en The Last Deploy):
+ * motor, viento, zumbido de faroles, perros, estática, vibración del celular, radio.
+ * Los sonidos del mundo usan paneo HRTF: con auriculares se sienten en 3D.
+ * En la Fase 2/3 se suman grabaciones reales encima.
+ */
+export class AudioSys {
+  ctx!: AudioContext;
+  master!: GainNode;
+  private reverbIn!: GainNode;
+  private white!: AudioBuffer;
+  private brown!: AudioBuffer;
+  private engine?: { o1: OscillatorNode; o2: OscillatorNode; filter: BiquadFilterNode; gain: GainNode };
+  private wind?: { filter: BiquadFilterNode; gain: GainNode };
+  private radio?: { gain: GainNode; timer: number; bus: GainNode };
+  radioOn = false;
+  started = false;
+  private v = new THREE.Vector3();
+  private f = new THREE.Vector3();
+  private u = new THREE.Vector3();
+  private q = new THREE.Quaternion();
+
+  init(humPositions: THREE.Vector3[] = []) {
+    if (this.started) {
+      this.ctx.resume();
+      return;
+    }
+    this.ctx = new AudioContext();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.9;
+    const comp = this.ctx.createDynamicsCompressor();
+    this.master.connect(comp).connect(this.ctx.destination);
+
+    // reverb con respuesta al impulso generada (calle abierta, eco largo)
+    const conv = this.ctx.createConvolver();
+    conv.buffer = this.impulse(3.2, 2.6);
+    this.reverbIn = this.ctx.createGain();
+    this.reverbIn.gain.value = 0.6;
+    this.reverbIn.connect(conv).connect(this.master);
+
+    this.white = this.noise('white', 3);
+    this.brown = this.noise('brown', 6);
+    this.startEngine();
+    this.startWind();
+    for (const p of humPositions) this.hum(p);
+    this.started = true;
+  }
+
+  private impulse(seconds: number, decay: number) {
+    const rate = this.ctx.sampleRate;
+    const len = Math.floor(rate * seconds);
+    const buf = this.ctx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return buf;
+  }
+
+  private noise(type: 'white' | 'brown', seconds: number) {
+    const len = Math.floor(this.ctx.sampleRate * seconds);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      if (type === 'white') d[i] = w;
+      else {
+        last = (last + 0.02 * w) / 1.02;
+        d[i] = last * 3.5;
+      }
+    }
+    return buf;
+  }
+
+  private src(buf: AudioBuffer, loop = false) {
+    const s = this.ctx.createBufferSource();
+    s.buffer = buf;
+    s.loop = loop;
+    return s;
+  }
+
+  private panner(pos: THREE.Vector3, ref = 8) {
+    const p = this.ctx.createPanner();
+    p.panningModel = 'HRTF';
+    p.distanceModel = 'inverse';
+    p.refDistance = ref;
+    p.rolloffFactor = 1;
+    p.maxDistance = 400;
+    if (p.positionX) {
+      p.positionX.value = pos.x;
+      p.positionY.value = pos.y;
+      p.positionZ.value = pos.z;
+    } else p.setPosition(pos.x, pos.y, pos.z);
+    return p;
+  }
+
+  private env(g: GainNode, t: number, peak: number, attack: number, release: number) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + release);
+  }
+
+  // ---------- loops ----------
+  private startEngine() {
+    const c = this.ctx;
+    const o1 = c.createOscillator();
+    o1.type = 'sawtooth';
+    o1.frequency.value = 32;
+    const o2 = c.createOscillator();
+    o2.type = 'square';
+    o2.frequency.value = 16;
+    const g2 = c.createGain();
+    g2.gain.value = 0.35;
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 150;
+    filter.Q.value = 2;
+    const gain = c.createGain();
+    gain.gain.value = 0.09;
+    // traqueteo del motor viejo
+    const lfo = c.createOscillator();
+    lfo.frequency.value = 7;
+    const lfoG = c.createGain();
+    lfoG.gain.value = 0.03;
+    lfo.connect(lfoG).connect(gain.gain);
+    o1.connect(filter);
+    o2.connect(g2).connect(filter);
+    filter.connect(gain).connect(this.master);
+    o1.start();
+    o2.start();
+    lfo.start();
+    this.engine = { o1, o2, filter, gain };
+  }
+
+  private startWind() {
+    const s = this.src(this.brown, true);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 350;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.05;
+    s.connect(filter).connect(gain).connect(this.master);
+    s.start();
+    this.wind = { filter, gain };
+  }
+
+  /** zumbido eléctrico de un farol de sodio */
+  hum(pos: THREE.Vector3) {
+    const c = this.ctx;
+    const g = c.createGain();
+    g.gain.value = 0.035;
+    for (const [f, a] of [
+      [100, 1],
+      [200, 0.4],
+      [300, 0.15],
+    ]) {
+      const o = c.createOscillator();
+      o.frequency.value = f + Math.random() * 0.6;
+      const og = c.createGain();
+      og.gain.value = a;
+      o.connect(og).connect(g);
+      o.start();
+    }
+    g.connect(this.panner(pos, 1.5)).connect(this.master);
+  }
+
+  setDrive(speedNorm: number, throttle: number) {
+    if (!this.engine || !this.wind) return;
+    const t = this.ctx.currentTime;
+    const f = 32 + speedNorm * 38 + throttle * 16;
+    this.engine.o1.frequency.setTargetAtTime(f, t, 0.15);
+    this.engine.o2.frequency.setTargetAtTime(f / 2, t, 0.15);
+    this.engine.filter.frequency.setTargetAtTime(150 + throttle * 420 + speedNorm * 250, t, 0.15);
+    this.engine.gain.gain.setTargetAtTime(0.08 + throttle * 0.05, t, 0.2);
+    this.wind.gain.gain.setTargetAtTime(0.04 + speedNorm * 0.1, t, 0.4);
+    this.wind.filter.frequency.setTargetAtTime(300 + speedNorm * 600, t, 0.4);
+  }
+
+  // ---------- one-shots ----------
+  /** perro ladrando a lo lejos, en 3D */
+  bark(pos: THREE.Vector3) {
+    const c = this.ctx;
+    const t0 = c.currentTime + 0.05;
+    const out = c.createGain();
+    out.gain.value = 1;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1600;
+    const pan = this.panner(pos, 10);
+    out.connect(lp).connect(pan).connect(this.master);
+    const send = c.createGain();
+    send.gain.value = 0.7;
+    lp.connect(send).connect(this.reverbIn);
+    const n = 2 + Math.floor(Math.random() * 4);
+    const pitch = 0.8 + Math.random() * 0.5;
+    let t = t0;
+    for (let i = 0; i < n; i++) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(560 * pitch, t);
+      o.frequency.exponentialRampToValueAtTime(240 * pitch, t + 0.13);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 850 * pitch;
+      bp.Q.value = 2.5;
+      const g = c.createGain();
+      this.env(g, t, 0.9, 0.012, 0.16);
+      o.connect(bp).connect(g).connect(out);
+      o.start(t);
+      o.stop(t + 0.3);
+      const ns = this.src(this.white);
+      const nb = c.createBiquadFilter();
+      nb.type = 'bandpass';
+      nb.frequency.value = 1300;
+      const ng = c.createGain();
+      this.env(ng, t, 0.3, 0.005, 0.1);
+      ns.connect(nb).connect(ng).connect(out);
+      ns.start(t, Math.random() * 2);
+      ns.stop(t + 0.2);
+      t += 0.22 + Math.random() * 0.25;
+    }
+  }
+
+  /** vibración del celular sobre la consola */
+  buzz() {
+    const c = this.ctx;
+    for (let k = 0; k < 2; k++) {
+      const t = c.currentTime + k * 0.5;
+      const o = c.createOscillator();
+      o.type = 'square';
+      o.frequency.value = 150;
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 320;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.22, t + 0.02);
+      g.gain.setValueAtTime(0.22, t + 0.32);
+      g.gain.linearRampToValueAtTime(0, t + 0.35);
+      o.connect(lp).connect(g).connect(this.master);
+      o.start(t);
+      o.stop(t + 0.4);
+    }
+  }
+
+  /** "pop" de mensaje nuevo */
+  pop(high = false) {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(high ? 1400 : 900, t);
+    o.frequency.exponentialRampToValueAtTime(high ? 900 : 600, t + 0.08);
+    const g = c.createGain();
+    this.env(g, t, 0.12, 0.005, 0.12);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.2);
+  }
+
+  click() {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const s = this.src(this.white);
+    const bp = c.createBiquadFilter();
+    bp.type = 'highpass';
+    bp.frequency.value = 2500;
+    const g = c.createGain();
+    this.env(g, t, 0.25, 0.001, 0.03);
+    s.connect(bp).connect(g).connect(this.master);
+    s.start(t);
+    s.stop(t + 0.06);
+  }
+
+  /** golpe seco del auto (tironcito en el semáforo) */
+  thump() {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const o = c.createOscillator();
+    o.frequency.setValueAtTime(90, t);
+    o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
+    const g = c.createGain();
+    this.env(g, t, 0.5, 0.005, 0.25);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.35);
+  }
+
+  horn() {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.12, t + 0.02);
+    g.gain.setValueAtTime(0.12, t + 0.45);
+    g.gain.linearRampToValueAtTime(0, t + 0.5);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1800;
+    for (const f of [410, 500]) {
+      const o = c.createOscillator();
+      o.type = 'square';
+      o.frequency.value = f;
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + 0.55);
+    }
+    lp.connect(g).connect(this.master);
+    const send = c.createGain();
+    send.gain.value = 0.8;
+    g.connect(send).connect(this.reverbIn);
+  }
+
+  /** estática / interferencia (el celular "se rompe") */
+  staticBurst(dur: number, level = 0.3) {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const s = this.src(this.white, true);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2200;
+    bp.Q.value = 0.6;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t);
+    for (let x = 0; x < dur; x += 0.03) g.gain.setValueAtTime(level * (Math.random() < 0.2 ? 0.1 : 0.4 + Math.random() * 0.6), t + x);
+    g.gain.setValueAtTime(0, t + dur);
+    s.connect(bp).connect(g).connect(this.master);
+    s.start(t, Math.random());
+    s.stop(t + dur + 0.05);
+  }
+
+  /** golpe de terror: cluster disonante + respiración de ruido */
+  sting() {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2400;
+    for (const f of [138.6, 146.8, 196, 207.7, 277.2]) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      o.detune.value = Math.random() * 30 - 15;
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + 2.5);
+    }
+    lp.connect(g);
+    g.connect(this.master);
+    g.connect(this.reverbIn);
+    const s = this.src(this.white);
+    const hp = c.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.value = 600;
+    const ng = c.createGain();
+    this.env(ng, t, 0.18, 0.4, 1.2);
+    s.connect(hp).connect(ng).connect(this.reverbIn);
+    s.start(t);
+    s.stop(t + 2);
+  }
+
+  // ---------- radio: cumbia lejana con estática ----------
+  toggleRadio() {
+    this.radioOn ? this.stopRadio() : this.startRadio();
+    return this.radioOn;
+  }
+
+  startRadio() {
+    if (this.radio) return;
+    const c = this.ctx;
+    const bus = c.createGain();
+    bus.gain.value = 0.5;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1100;
+    bp.Q.value = 0.5;
+    const shaper = c.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i / 128 - 1) * 2;
+      curve[i] = Math.tanh(x);
+    }
+    shaper.curve = curve;
+    const gain = c.createGain();
+    gain.gain.value = 0.35;
+    bus.connect(shaper).connect(bp).connect(gain).connect(this.master);
+    // estática de fondo
+    const st = this.src(this.white, true);
+    const sg = c.createGain();
+    sg.gain.value = 0.05;
+    st.connect(sg).connect(gain);
+    st.start();
+    (gain as any)._st = st;
+
+    const bpm = 96;
+    const beat = 60 / bpm;
+    const bass = [110, 82.4, 110, 82.4, 98, 73.4, 98, 82.4];
+    let next = c.currentTime + 0.1;
+    let step = 0;
+    const timer = window.setInterval(() => {
+      while (next < c.currentTime + 0.3) {
+        // bajo en 1 y 3, güiro en los contratiempos
+        if (step % 2 === 0) {
+          const o = c.createOscillator();
+          o.type = 'triangle';
+          o.frequency.value = bass[(step / 2) % bass.length] * 2;
+          const g = c.createGain();
+          this.env(g, next, 0.6, 0.01, beat * 0.8);
+          o.connect(g).connect(bus);
+          o.start(next);
+          o.stop(next + beat);
+        }
+        for (const off of [0.5, 0.75]) {
+          const s = this.src(this.white);
+          const hp = c.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.value = 5000;
+          const g = c.createGain();
+          this.env(g, next + beat * off, 0.25, 0.005, 0.06);
+          s.connect(hp).connect(g).connect(bus);
+          s.start(next + beat * off, Math.random());
+          s.stop(next + beat * off + 0.1);
+        }
+        // acorde de teclado en contratiempo
+        if (step % 2 === 1) {
+          for (const f of [440, 523.3, 659.3]) {
+            const o = c.createOscillator();
+            o.type = 'square';
+            o.frequency.value = f * (step % 8 > 4 ? 0.89 : 1);
+            const g = c.createGain();
+            this.env(g, next + beat * 0.5, 0.05, 0.01, 0.15);
+            o.connect(g).connect(bus);
+            o.start(next + beat * 0.5);
+            o.stop(next + beat);
+          }
+        }
+        next += beat;
+        step++;
+      }
+    }, 80);
+    this.radio = { gain, timer, bus };
+    this.radioOn = true;
+  }
+
+  stopRadio() {
+    if (!this.radio) return;
+    clearInterval(this.radio.timer);
+    (this.radio.gain as any)._st?.stop();
+    this.radio.gain.disconnect();
+    this.radio = undefined;
+    this.radioOn = false;
+  }
+
+  /** la radio se corta sola a estática un rato */
+  radioGlitch(dur: number) {
+    if (!this.radio) return;
+    const t = this.ctx.currentTime;
+    this.radio.bus.gain.setValueAtTime(0, t);
+    this.radio.bus.gain.setValueAtTime(0.5, t + dur);
+    this.staticBurst(dur, 0.15);
+  }
+
+  updateListener(cam: THREE.Camera) {
+    if (!this.started) return;
+    const L = this.ctx.listener;
+    cam.getWorldPosition(this.v);
+    cam.getWorldDirection(this.f);
+    cam.getWorldQuaternion(this.q);
+    this.u.set(0, 1, 0).applyQuaternion(this.q);
+    if (L.positionX) {
+      const t = this.ctx.currentTime;
+      L.positionX.setValueAtTime(this.v.x, t);
+      L.positionY.setValueAtTime(this.v.y, t);
+      L.positionZ.setValueAtTime(this.v.z, t);
+      L.forwardX.setValueAtTime(this.f.x, t);
+      L.forwardY.setValueAtTime(this.f.y, t);
+      L.forwardZ.setValueAtTime(this.f.z, t);
+      L.upX.setValueAtTime(this.u.x, t);
+      L.upY.setValueAtTime(this.u.y, t);
+      L.upZ.setValueAtTime(this.u.z, t);
+    } else {
+      L.setPosition(this.v.x, this.v.y, this.v.z);
+      L.setOrientation(this.f.x, this.f.y, this.f.z, this.u.x, this.u.y, this.u.z);
+    }
+  }
+}

@@ -1,0 +1,66 @@
+export class Input {
+  keys = new Set<string>();
+  /** teclas apretadas en este frame (flanco) */
+  pressed = new Set<string>();
+  mouseDX = 0;
+  mouseDY = 0;
+  clicked = false;
+  rightClicked = false;
+  locked = false;
+
+  constructor(
+    private el: HTMLElement,
+    onLockChange: (locked: boolean) => void,
+  ) {
+    addEventListener('keydown', (e) => {
+      if (!this.keys.has(e.code)) this.pressed.add(e.code);
+      this.keys.add(e.code);
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+    document.addEventListener('mousemove', (e) => {
+      if (!this.locked) return;
+      this.mouseDX += e.movementX;
+      this.mouseDY += e.movementY;
+    });
+    document.addEventListener('mousedown', (e) => {
+      if (!this.locked) return;
+      if (e.button === 0) this.clicked = true;
+      if (e.button === 2) this.rightClicked = true;
+    });
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === this.el;
+      onLockChange(this.locked);
+    });
+  }
+
+  lock() {
+    try {
+      const p = this.el.requestPointerLock() as unknown as Promise<void> | undefined;
+      p?.catch?.(() => {});
+    } catch {
+      /* el navegador no dejó: se reintenta con el próximo click */
+    }
+  }
+
+  unlock() {
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  forward() {
+    return this.keys.has('KeyW') || this.keys.has('ArrowUp');
+  }
+  back() {
+    return this.keys.has('KeyS') || this.keys.has('ArrowDown');
+  }
+  forwardPressed() {
+    return this.pressed.has('KeyW') || this.pressed.has('ArrowUp');
+  }
+
+  endFrame() {
+    this.pressed.clear();
+    this.mouseDX = this.mouseDY = 0;
+    this.clicked = this.rightClicked = false;
+  }
+}

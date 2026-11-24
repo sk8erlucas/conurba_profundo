@@ -1,0 +1,135 @@
+# Decisiones pendientes
+
+Respondé acá mismo (marcá la opción o escribí al lado). ⭐ = mi recomendación.
+
+## Técnica
+
+### D-01 · Motor / stack
+- [x] ⭐ **Three.js + Vite + Preact** (como midu, sin Astro: no hace falta para un juego de una página)
+- [ ] Three.js + Astro + Preact (calcado a midu)
+- [ ] React Three Fiber (Three.js con React)
+- [ ] Godot / Unity exportado a web (más editor visual, menos control del navegador)
+
+### D-02 · Renderer
+- [x] ⭐ **WebGL** (corre en casi cualquier compu, ideal para que lo jueguen tus amigos)
+- [ ] WebGPU (como midu, más moderno, necesita navegador nuevo)
+
+### D-03 · Estructura del mundo
+- [x] ⭐ **Tramos lineales cortos** encadenados (escenas tipo pasillo disfrazado de calle)
+- [ ] Mapa abierto del conurbano con varias rutas
+- [ ] Una sola locación grande (como midu)
+
+### D-04 · ¿Cómo se mueve Diego?
+- [x] ⭐ **En auto la mayor parte, y en algún momento se baja y camina** (el auto se rompe)
+- [ ] Siempre en auto
+- [ ] Siempre a pie
+- [ ] En colectivo / remís (va de pasajero, no maneja)
+
+### D-05 · Manejo del auto
+- [x] **Sobre rieles**: solo **W avanza y S retrocede**. El auto dobla solo y sigue el camino. Primera persona, mouse para mirar, **click para accionar** cosas (botones del auto, celular, pantalla)
+- [ ] Física real de auto (más difícil, más bugs)
+
+### D-23 · Pantalla táctil del auto con GPS
+- [x] Pantalla en el tablero con mapa y ruta marcada
+- [x] Voz que va diciendo por dónde estás yendo ("Continúe por…", "En 100 metros gire…")
+- [x] **Recalcula todo el tiempo y te ubica unos metros más atrás** de donde estás de verdad
+- [x] Click en la pantalla → repite la indicación
+
+### D-24 · Ambiente del conurbano
+- [x] Barrios humildes, calles de tierra, casas tipo villa (ladrillo hueco sin revocar, techos de chapa, rejas, tanques negros)
+- [x] Poca iluminación, de noche, **sin movimiento ni gente**
+
+### D-06 · Estilo visual
+- [ ] ⭐ **Retro PS1/PSX** (baja resolución, texturas pixeladas, temblor de vértices): esconde que los assets son baratos y da mucho miedo
+- [x] Realista oscuro (más caro, assets de mejor calidad)
+- [ ] Low-poly limpio
+
+## Arte y contenido
+
+### D-07 · ¿Qué es la amenaza?
+- [ ] Nada sobrenatural, el miedo es el conurbano en sí (motochorros, perros, gente rara)
+- [x] ⭐ **Mezcla**: empieza realista y se va volviendo sobrenatural
+- [ ] Una criatura/entidad que te sigue
+- [ ] Otra: ____
+
+### D-08 · El celular
+- [ ] UI 2D en pantalla con marco de celular
+- [x] **Celular 3D que se agarra con click**, la pantalla dentro del mundo (click derecho lo guarda)
+
+### D-09 · ¿Podés sacar fotos/grabar audio del conurbano real para texturas y sonido?
+- [x] Sí
+- [ ] No, todo de internet
+
+### D-10 · ¿Qué pasa al apretar W en rojo?
+- [x] El auto no se mueve y Diego piensa en voz alta ("está en rojo…")
+- [x] El auto da un tironcito y frena solo
+- [ ] Aparece un texto en pantalla
+- [x] **Ambas** + si insistís mucho con W, pasa algo raro
+- [ ] Otra: ____
+
+### D-11 · Respuestas al grupo (además de "estoy en un rato")
+Escribí las que quieras que aparezcan: ____
+
+### D-12 · El mensaje cambiado por la estática
+- [x] **Inquietante sutil**: ej. "no llego", "hay alguien en la esquina"
+- [ ] ¿Cambia según lo que elegiste?
+- [x] Responden normal ("jajaja dale"), como si nada
+
+### D-13 · Escenas del recorrido
+Mirá la tabla en [03-guion-y-escenas.md](03-guion-y-escenas.md): ¿cuáles te gustan, cuáles volamos, qué falta?
+
+### D-14 · Final
+- [ ] Único
+- [ ] Varios según decisiones
+- [ ] Idea: ____
+
+### D-19 · Personajes del grupo "Age of empires lovers"
+Son amigos reales con el nombre cambiado un poco. Patrón: **el profe → the_teacher** (traducido al inglés, con chiste).
+
+| Real | Propuesta A (inglés, como the_teacher) | Propuesta B (alternativa) | Elegido |
+|---|---|---|---|
+| El profe (Diego) | **the_teacher** | — | ✅ the_teacher |
+| Lucho | the_fighter (luchar → fight) | **Luchex** | ✅ Luchex |
+| Santi | the_saint | **santi_ago** | ✅ santi_ago |
+| Pablo | the_apostle (San Pablo) | **Paul_ok** | ✅ Paul_ok |
+| Gastón | the_spender (gastar → spend) | **加斯顿** (Gastón en chino) | ✅ 加斯顿 |
+| Grippo | the_flu (gripe → flu) | **Gripal** | ✅ Gripal |
+
+- [x] Apodos: variantes criollas (se pueden ajustar)
+- [x] **Gastón está en China y escribe en chino**. Ideas:
+  - [x] Sus mensajes llegan en chino y nadie le da bola ("traducí gastón")
+  - [x] Es el único que **nota que algo anda mal**, pero lo dice en chino y Diego no lo entiende (si el jugador lo traduce después, da escalofríos)
+  - [ ] Por la diferencia horaria allá es de día: "acá son las 11 de la mañana, ¿por qué está tan oscuro todo?"
+- [ ] Antes de publicar: que los amigos estén de acuerdo con aparecer
+
+### D-20 · Tono
+- [ ] Terror serio puro
+- [ ] ⭐ **Terror con humor conurbano** en los diálogos y carteles (sin romper el miedo)
+
+## Producto
+
+### D-15 · Idioma
+- [ ] Solo castellano rioplatense
+- [ ] Castellano + inglés
+
+### D-16 · Dónde se publica
+- [ ] Vercel / Netlify / Cloudflare Pages (gratis)
+- [ ] itch.io
+- [ ] Ambos
+- [ ] ¿Dominio propio? (ej. conurbaprofundo.com.ar)
+
+### D-17 · Repo
+- [ ] Público (open source)
+- [ ] Privado
+
+### D-18 · Plataformas
+- [ ] Solo PC con teclado y mouse
+- [ ] PC + joystick
+- [ ] PC + celular
+
+### D-21 · Duración
+- [x] Corto (10–15 min, como un juego de jam)
+- [ ] Medio (30–45 min)
+
+### D-22 · Fecha objetivo
+____
