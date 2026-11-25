@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoadPath } from './path';
 import { Input } from './input';
 import { clamp } from './rng';
+import { loadModel } from './models';
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o });
 
@@ -34,6 +35,13 @@ export class Car {
   mirrorCam: THREE.PerspectiveCamera;
   private mirrorRT: THREE.WebGLRenderTarget;
   private mirrorMesh: THREE.Mesh;
+  private mirrorParts: THREE.Object3D[] = [];
+  /** interior hecho con cajas: se esconde cuando carga el modelo real */
+  private shell: THREE.Object3D[] = [];
+  private screenGlow!: THREE.PointLight;
+  private screenGlowBase = 0.35;
+  private dashLight!: THREE.PointLight;
+  modelLoaded = false;
 
   private wheel = new THREE.Group();
   private needle: THREE.Mesh;
@@ -43,7 +51,8 @@ export class Car {
   private steer = 0;
   private prevYaw = 0;
   private bumpT = 0;
-  private tail: THREE.PointLight;
+  private tail: THREE.SpotLight;
+  private passLight: THREE.PointLight;
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -113,14 +122,17 @@ export class Car {
     const mtex = this.mirrorRT.texture;
     mtex.repeat.x = -1; // espejado
     mtex.offset.x = 1;
+    const mStart = this.group.children.length;
     this.mirrorMesh = add(new THREE.PlaneGeometry(0.22, 0.058), new THREE.MeshBasicMaterial({ map: mtex, color: new THREE.Color(1.7, 1.7, 1.7) }), 0.42, 1.4, -0.567, 0.15);
-    this.passengerSeat.position.set(0.88, 0, 0.12);
-    this.group.add(this.passengerSeat);
     add(new THREE.BoxGeometry(0.24, 0.07, 0.02), std({ color: 0x0a0a0a, roughness: 0.1, metalness: 0.9 }), 0.42, 1.4, -0.58, 0.15);
     add(new THREE.CylinderGeometry(0.008, 0.008, 0.1), plastic, 0.42, 1.47, -0.6);
     // rosario colgando del espejo (detalle de auto de barrio)
     const beadMat = std({ color: 0x6a5a40 });
     for (let i = 0; i < 7; i++) add(new THREE.SphereGeometry(0.007, 6, 4), beadMat, 0.42 + Math.sin(i * 0.9) * 0.012, 1.36 - i * 0.022, -0.58);
+    this.mirrorParts = this.group.children.slice(mStart);
+    // asiento de atrás, EN EL MEDIO: queda justo en el hueco entre los apoyacabezas, en el espejo
+    this.passengerSeat.position.set(0.42, 0, 0.95);
+    this.group.add(this.passengerSeat);
     // parabrisas sucio
     const glass = new THREE.Mesh(
       new THREE.PlaneGeometry(1.75, 0.86),
@@ -226,20 +238,96 @@ export class Car {
     this.lights[0].shadow.bias = -0.0005;
 
     // luces traseras: iluminan de rojo lo que queda atrás (se ve en el espejo)
-    this.tail = new THREE.PointLight(0xff1808, 3, 14, 1.5);
-    this.tail.position.set(0.4, 0.8, 2.5);
-    this.group.add(this.tail);
+    // foco hacia atrás, por fuera del auto (así no tiñe de rojo el interior)
+    this.tail = new THREE.SpotLight(0xff1808, 3, 18, 1.1, 0.8, 1.4);
+    this.tail.position.set(0.4, 0.75, 2.9);
+    this.tail.target.position.set(0.4, 0, 12);
+    this.group.add(this.tail, this.tail.target);
     // resplandor de la pantalla del GPS sobre el interior (y sobre el acompañante)
-    const screenGlow = new THREE.PointLight(0x8fb8ff, 0.35, 1.8, 2);
+    const screenGlow = (this.screenGlow = new THREE.PointLight(0x8fb8ff, 0.35, 1.8, 2));
+    this.screenGlowBase = 0.35;
     screenGlow.position.set(0.45, 0.98, -0.45);
     this.group.add(screenGlow);
 
+    // luz de los faroles de la calle que entra por las ventanillas de atrás
+    // (con el tipo sentado atrás: aparece y desaparece en el espejo)
+    this.passLight = new THREE.PointLight(0xffa860, 0, 2.2, 1.6);
+    this.passLight.position.set(0.75, 1.5, 0.7);
+    this.group.add(this.passLight);
+
     // luz tenue del tablero
-    const dash = new THREE.PointLight(0x60d0a0, 0.06, 1.3, 2);
+    const dash = (this.dashLight = new THREE.PointLight(0x60d0a0, 0.06, 1.3, 2));
     dash.position.set(0.15, 1.0, -0.55);
     this.group.add(dash);
 
+    const keep = new Set<THREE.Object3D>([this.screen, this.headlightKnob, this.radioKnob, ...this.mirrorParts]);
+    this.shell = this.group.children.filter((c) => (c as THREE.Mesh).isMesh && !keep.has(c));
     this.place(0);
+  }
+
+  /**
+   * Interior real (modelo GLB, ver CREDITS.md). Reemplaza las cajas y reubica
+   * pantalla, perillas, espejo y el lugar del celular según el modelo.
+   */
+  async loadInterior() {
+    const model = (await loadModel('car')).clone(true);
+    // el modelo tiene el asiento del conductor en x=-0.42; los ojos van 0.22 m delante del respaldo
+    model.position.set(0.42, 0, 0.22);
+    model.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = false;
+      m.receiveShadow = true;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      // de noche el interior gris claro brilla demasiado: plásticos y tapizado más oscuros
+      if (/IVIRZIVIR|bump_front_ok\.(1|3)/.test(mat.name) && !mat.userData.darkened) {
+        mat.color.multiplyScalar(mat.name.startsWith('IVIRZIVIR') ? 0.42 : 0.5);
+        mat.userData.darkened = true;
+      }
+      if (mat.transparent) {
+        // vidrios: sin iluminación (si no, se ven brillitos de las luces del tablero)
+        m.material = new THREE.MeshBasicMaterial({ color: mat.color, transparent: true, opacity: Math.min(mat.opacity, 0.12), depthWrite: false });
+      }
+    });
+    this.group.add(model);
+    for (const o of this.shell) o.visible = false;
+    this.wheel.visible = false;
+
+    this.head.position.set(0, 1.22, 0);
+    // pantalla central del auto = GPS
+    this.screen.geometry.dispose();
+    this.screen.geometry = new THREE.PlaneGeometry(0.205, 0.118);
+    this.screen.position.set(0.402, 0.97, -0.638);
+    this.screen.rotation.set(-0.33, 0, 0);
+    this.headlightKnob.position.set(-0.269, 0.972, -0.69);
+    this.headlightKnob.rotation.set(Math.PI / 2, 0, 0);
+    this.radioKnob.position.set(0.402, 0.885, -0.612);
+    // bocina: tapa el logo del volante
+    this.group.attach(this.hornHub);
+    this.hornHub.position.set(0.006, 1.046, -0.452);
+    this.hornHub.rotation.set(Math.PI / 2 - 0.21, 0, 0);
+    this.hornHub.scale.setScalar(0.9);
+    // espejo interior colgado del techo
+    const d = new THREE.Vector3(0.41 - 0.42, 1.36 - 1.4, -0.47 + 0.58);
+    for (const o of this.mirrorParts) o.position.add(d);
+    this.mirrorMesh.scale.setScalar(1.2);
+    this.mirrorCam.position.set(0.41, 1.33, -0.38);
+    // el celular queda tirado en el asiento del acompañante
+    this.phoneRest.position.set(0.84, 0.665, -0.12);
+    this.phoneRest.rotation.set(-Math.PI / 2 + 0.12, 0, 0.5);
+    this.screenGlow.position.set(0.4, 1.02, -0.5);
+    this.screenGlow.intensity = 0.1;
+    this.dashLight.position.set(0.0, 1.08, -0.55);
+    this.modelLoaded = true;
+  }
+
+  /** 0..1 según qué tan cerca hay un farol prendido */
+  setStreetLight(f: number) {
+    this.passLight.intensity = 0.16 + f * 0.9;
+  }
+
+  mirrorWorld(target: THREE.Vector3) {
+    return this.mirrorMesh.getWorldPosition(target);
   }
 
   renderMirror(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
@@ -309,7 +397,7 @@ export class Car {
     }
     this.s = ns;
     // frenando o parado: las luces de freno se encienden fuerte
-    this.tail.intensity = back || Math.abs(this.speed) < 0.1 ? 9 : 3;
+    this.tail.intensity = back || Math.abs(this.speed) < 0.1 ? 14 : 5;
 
     // resorte del tironcito
     this.lurchV += (-70 * this.lurchX - 9 * this.lurchV) * dt;
@@ -334,7 +422,7 @@ export class Car {
     const bump = (Math.sin(this.bumpT * 2.3) * 0.6 + Math.sin(this.bumpT * 5.1 + 1.3) * 0.4) * amp;
     const idle = Math.sin(performance.now() * 0.045) * 0.0012; // motor en ralentí
     this.group.rotation.set(-this.lurchX * 0.05, this.yaw, bump * 0.8);
-    this.head.position.y = 1.18 + bump + idle;
+    this.head.position.y = (this.modelLoaded ? 1.22 : 1.18) + bump + idle;
 
     // el volante gira solo con las curvas
     if (dt > 0) {

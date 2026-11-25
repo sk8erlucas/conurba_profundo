@@ -1,143 +1,155 @@
 import * as THREE from 'three';
+import { loadModel, litMaterials } from './models';
 
 /**
- * El tipo que hace dedo. Modelo provisorio hecho con primitivas:
- * se reemplaza por el de Tripo (ver plan/02-assets-3d.md). La cabeza va aparte
- * para que pueda seguirte con la mirada.
+ * El tipo de traje (person.glb, escaneo de Sketchfab, ver CREDITS.md).
+ * Retoques para que dé más miedo: un poco más alto y flaco, más oscuro y desaturado,
+ * siempre gira para mirarte y puede "temblar" (twitch) en los sustos.
  */
-const mats = () => ({
-  hoodie: new THREE.MeshStandardMaterial({ color: 0x22232a, roughness: 0.95 }),
-  jeans: new THREE.MeshStandardMaterial({ color: 0x1d2430, roughness: 0.9 }),
-  skin: new THREE.MeshStandardMaterial({ color: 0x4a3426, roughness: 0.7 }),
-  shoe: new THREE.MeshStandardMaterial({ color: 0x0e0e0e, roughness: 0.6 }),
-  dark: new THREE.MeshStandardMaterial({ color: 0x020202, roughness: 1 }),
-});
-
-function box(w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  return mesh;
-}
-
-function makeHead(m: ReturnType<typeof mats>) {
-  const head = new THREE.Group();
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 12), m.skin);
-  skull.scale.set(0.95, 1.1, 1);
-  head.add(skull);
-  // capucha: deja la cara en sombra
-  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), m.hoodie);
-  hood.rotation.x = -0.45;
-  hood.position.set(0, 0.02, -0.025);
-  head.add(hood);
-  // la cara apenas se ve: dos huecos oscuros
-  for (const x of [-0.035, 0.035]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), m.dark);
-    eye.position.set(x, 0.015, 0.093);
-    head.add(eye);
-  }
-  head.traverse((o) => (o.castShadow = true));
-  return head;
-}
+const H_SCALE = 1.07;
+const W_SCALE = 0.93;
+/** la cabeza del modelo llega a +0.876 sobre su origen; los pies a -1.032 */
+const HEAD_TOP = 0.876;
+const FEET = 1.032;
 
 export class Hitchhiker {
-  /** parado al costado de la calle, haciendo dedo */
+  /** parado al costado de la calle */
   standing = new THREE.Group();
-  /** sentado en el asiento del acompañante */
+  /** sentado atrás (se lo ve por el espejo) */
   seated = new THREE.Group();
-  private headStanding: THREE.Group;
-  private headSeated: THREE.Group;
   private lamp: THREE.PointLight;
-  private seatedLook = 0;
+  private uniforms = { uTwitch: { value: 0 }, uTime: { value: 0 } };
+  private seatedModel: THREE.Object3D | null = null;
+  private mirrorOnly = true;
+  /** 'back' = sentado atrás · 'lean' = asomado entre los asientos, al lado tuyo */
+  pose: 'back' | 'lean' = 'back';
 
   constructor(scene: THREE.Scene, pos: THREE.Vector3, faceYaw: number, seat: THREE.Object3D) {
-    const m = mats();
+    this.standing.position.copy(pos);
+    this.standing.rotation.y = faceYaw;
+    this.standing.visible = false;
+    scene.add(this.standing);
+    this.seated.visible = false;
+    seat.add(this.seated);
 
-    // --- parado ---
-    const s = this.standing;
-    s.add(box(0.13, 0.84, 0.15, m.jeans, -0.1, 0.42, 0), box(0.13, 0.84, 0.15, m.jeans, 0.1, 0.42, 0));
-    s.add(box(0.14, 0.08, 0.26, m.shoe, -0.1, 0.04, 0.04), box(0.14, 0.08, 0.26, m.shoe, 0.1, 0.04, 0.04));
-    s.add(box(0.44, 0.64, 0.25, m.hoodie, 0, 1.16, 0));
-    // brazo izquierdo colgando
-    s.add(box(0.1, 0.62, 0.11, m.hoodie, -0.28, 1.12, 0));
-    // brazo derecho estirado hacia la calle, con el pulgar arriba
-    const arm = new THREE.Group();
-    arm.position.set(0.27, 1.42, 0);
-    arm.rotation.set(-1.35, 0, 0.35);
-    arm.add(box(0.1, 0.6, 0.11, m.hoodie, 0, -0.3, 0));
-    arm.add(box(0.09, 0.09, 0.09, m.skin, 0, -0.64, 0));
-    const thumb = box(0.025, 0.07, 0.03, m.skin, 0, -0.64, 0.06);
-    thumb.rotation.x = Math.PI / 2;
-    arm.add(thumb);
-    s.add(arm);
-    this.headStanding = makeHead(m);
-    this.headStanding.position.y = 1.62;
-    s.add(this.headStanding);
-    s.traverse((o) => (o.castShadow = true));
-    s.position.copy(pos);
-    s.rotation.y = faceYaw;
-    // al principio solo se ve en el espejo (capa 1)
-    this.setMirrorOnly(true);
-    s.visible = false;
-    scene.add(s);
-
-    // farol propio: el tipo siempre está bajo una luz
+    // farol propio: siempre está bajo una luz
     this.lamp = new THREE.PointLight(0xffa860, 45, 13, 1.6);
     this.lamp.position.copy(pos).add(new THREE.Vector3(0, 4.2, 0));
     scene.add(this.lamp);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.6, 8), new THREE.MeshStandardMaterial({ color: 0x5a564e, roughness: 0.9 }));
     const back = new THREE.Vector3(Math.sin(faceYaw), 0, Math.cos(faceYaw)).multiplyScalar(-0.9);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.6, 8), new THREE.MeshStandardMaterial({ color: 0x5a564e, roughness: 0.9 }));
     pole.position.copy(pos).add(back).setY(2.3);
     scene.add(pole);
-    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.4), new THREE.MeshStandardMaterial({ color: 0x332211, emissive: 0xffa04a, emissiveIntensity: 3 }));
+    const bulb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.1, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0x332211, emissive: 0xffa04a, emissiveIntensity: 3 }),
+    );
     bulb.position.copy(pos).add(back.multiplyScalar(0.3)).setY(4.5);
     scene.add(bulb);
 
-    // --- sentado ---
-    const q = this.seated;
-    q.add(box(0.42, 0.6, 0.24, m.hoodie, 0, 0.82, 0.12));
-    q.add(box(0.14, 0.14, 0.45, m.jeans, -0.1, 0.55, -0.12), box(0.14, 0.14, 0.45, m.jeans, 0.1, 0.55, -0.12));
-    q.add(box(0.13, 0.45, 0.14, m.jeans, -0.1, 0.3, -0.34), box(0.13, 0.45, 0.14, m.jeans, 0.1, 0.3, -0.34));
-    q.add(box(0.1, 0.4, 0.11, m.hoodie, -0.26, 0.85, 0.02), box(0.1, 0.4, 0.11, m.hoodie, 0.26, 0.85, 0.02));
-    q.add(box(0.1, 0.1, 0.3, m.hoodie, -0.22, 0.66, -0.12), box(0.1, 0.1, 0.3, m.hoodie, 0.22, 0.66, -0.12));
-    this.headSeated = makeHead(m);
-    this.headSeated.position.set(0, 1.25, 0.1);
-    this.headSeated.rotation.y = Math.PI; // la cara mira hacia adelante del auto (-Z)
-    q.add(this.headSeated);
-    q.visible = false;
-    seat.add(q);
+    this.load();
   }
 
+  private async load() {
+    let base: THREE.Object3D;
+    try {
+      base = await loadModel('person');
+    } catch {
+      // si no carga el modelo: una silueta negra
+      base = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.4, 4, 10), new THREE.MeshBasicMaterial({ color: 0 }));
+    }
+    const make = () => {
+      const m = base.clone(true);
+      litMaterials(m, { tint: 0xb8b2ac, roughness: 0.7 });
+      m.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        mat.onBeforeCompile = (sh) => {
+          sh.uniforms.uTwitch = this.uniforms.uTwitch;
+          sh.uniforms.uTime = this.uniforms.uTime;
+          sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform float uTwitch; uniform float uTime;')
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+               float band = step(0.7, fract(sin(floor(position.y * 14.0) * 91.7 + floor(uTime * 24.0)) * 43758.5));
+               transformed.x += band * uTwitch * 0.06 * sin(uTime * 90.0 + position.y * 30.0);
+               transformed += normal * uTwitch * 0.012 * sin(uTime * 60.0 + position.y * 120.0);`,
+            );
+          // desaturado y más oscuro
+          sh.fragmentShader = sh.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+             float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), 0.4) * 0.9;`,
+          );
+        };
+      });
+      m.scale.set(W_SCALE, H_SCALE, W_SCALE);
+      return m;
+    };
+
+    const st = make();
+    st.position.y = FEET * H_SCALE;
+    this.standing.add(st);
+    this.setMirrorOnly(this.mirrorOnly);
+
+    const se = make();
+    this.seatedModel = se;
+    this.seated.add(se);
+    this.setPose(this.pose);
+  }
+
+  /** al principio solo se lo ve por el espejo (capa 1) */
   setMirrorOnly(only: boolean) {
+    this.mirrorOnly = only;
     this.standing.traverse((o) => {
       if (only) o.layers.set(1);
       else o.layers.enable(0);
     });
   }
 
-  /** la cabeza del que está parado sigue al auto */
-  update(dt: number, carPos: THREE.Vector3, driverLookYaw: number, t: number) {
-    if (this.standing.visible) {
-      const local = this.standing.worldToLocal(carPos.clone());
-      const target = THREE.MathUtils.clamp(Math.atan2(local.x, local.z), -1.3, 1.3);
-      this.headStanding.rotation.y += (target - this.headStanding.rotation.y) * Math.min(1, dt * 3);
-    }
-    if (this.seated.visible) {
-      // si lo mirás, de a poco te mira. Si no, mira la calle.
-      const looking = driverLookYaw < -0.55; // girar a la derecha da yaw negativo
-      const target = looking ? 1.1 : Math.sin(t * 0.3) * 0.08;
-      this.seatedLook += (target - this.seatedLook) * Math.min(1, dt * (looking ? 0.9 : 2));
-      this.headSeated.rotation.y = Math.PI + this.seatedLook;
+  setPose(p: 'back' | 'lean') {
+    this.pose = p;
+    const m = this.seatedModel;
+    if (!m) return;
+    if (p === 'back') {
+      // "sentado": el modelo está parado, lo hundimos en el asiento (las piernas quedan ocultas)
+      m.position.set(0, 1.4 - HEAD_TOP * H_SCALE, 0);
+      m.rotation.set(0, Math.PI, 0); // mira hacia adelante del auto
+    } else {
+      // asomado entre los dos asientos delanteros, la cara al lado de la tuya
+      m.position.set(-0.04, 1.44 - HEAD_TOP * H_SCALE, -0.82);
+      m.rotation.set(-0.08, -1.95, 0);
     }
   }
 
-  isLookedAt() {
-    return Math.abs(this.seatedLook) > 0.8;
+  set twitch(v: number) {
+    this.uniforms.uTwitch.value = v;
+  }
+
+  update(dt: number, carPos: THREE.Vector3, t: number) {
+    this.uniforms.uTime.value = t;
+    if (this.standing.visible) {
+      // gira de a poco, todo el cuerpo, para mirar el auto
+      const local = carPos.clone().sub(this.standing.position);
+      const target = Math.atan2(local.x, local.z);
+      let d = target - this.standing.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.standing.rotation.y += d * Math.min(1, dt * 0.8);
+    }
   }
 
   board() {
     this.standing.visible = false;
-    this.lamp.intensity = 4;
+    this.lamp.intensity = 6;
     this.seated.visible = true;
+    this.setPose('back');
+  }
+
+  vanish() {
+    this.seated.visible = false;
+    this.twitch = 0;
   }
 }

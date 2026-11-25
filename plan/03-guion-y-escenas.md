@@ -6,7 +6,8 @@ Es de noche. **the_teacher** (Diego) tiene que llegar a su casa en un country re
 
 ## Reglas de tono (de tus correcciones)
 
-- El miedo crece **de a poco**. Nada de golpes de efecto gratuitos: el chat se comporta como un chat normal y lo raro se cuela de a poco.
+- El miedo crece **de a poco**. Nada de golpes de efecto gratuitos.
+- **Lo que mandás por el celular sale cambiado** (es la gracia): escribís "Estoy en un rato" y se manda "hoy no estoy". Sin estática fuerte, apenas un parpadeo. Los pibes contestan como si nada.
 - **Micro-glitches** (parpadeos, cortes de un instante) aparecen cada tanto para que *siempre* algo parezca andar mal, pero sin romper la lectura.
 - Humor seco y conurbano en los diálogos. El humor baja la guardia y el susto pega más.
 - **Gastón = "Gasoil"**. Su nombre nunca aparece en caracteres chinos. El chiste de China se usa **una sola vez**.
@@ -31,59 +32,83 @@ Es de noche. **the_teacher** (Diego) tiene que llegar a su casa en un country re
 1. Fade in desde negro. Motor en ralentí. Semáforo **en rojo**.
 2. **W** → el auto da un tironcito y frena. Diego: *"Está en rojo…"*. Si insistís 6 veces, el farol parpadea y por un instante hay alguien abajo del semáforo.
 3. Vibra el celular. Lo agarrás con click. **Mientras tenés el celular en la mano no se puede manejar y la vista queda fija**: el mouse mueve un dedo/cursor sobre la pantalla.
-4. Chat que va escalando (los mensajes salen **limpios**, se manda lo que elegiste):
+4. Chat que va escalando. **Lo que elegís se tipea bien, pero al enviarlo aparece otra cosa:**
 
-   > **Luchex:** diego estas para jugar?
-   > **santi_ago:** dale que armamos 3v3
-   > **Gripal:** yo voy con francos, no me rompan las bolas
-   > **Paul_ok:** el teacher siempre llega tarde jajaja
-   > 👉 *Respondés:* "Estoy en un rato" / "Llego en 20, armen" / "Voy manejando, ahora les escribo"
-   > **Luchex:** jajaja dale. por dónde venís?
-   > 👉 *Respondés:* "Por la ruta, la de siempre" / "Corto por adentro del barrio" / "Ni idea, me lleva el GPS"
-   > **santi_ago:** por adentro? de noche? sos valiente eh
-   > **Gasoil:** 你们几点开始？我这边是中午
-   > **Gripal:** Gasoil, tanto tiempo en China te cambió las letras otra vez
-   > **Gasoil:** jajaja perdón, el teclado. decía a qué hora arrancan, acá es mediodía
-   > **Paul_ok:** cuando llegue el profe, como siempre
-   > **Luchex:** diego mandá ubicación así te vamos esperando
-   > 👉 *Respondés:* "Ahí va 📍" (se manda ubicación en tiempo real) / "Para qué?" / "Ya llego, tranqui"
-   > **santi_ago:** che, tu ubicación te marca parado en el mismo lugar hace 20 minutos
-   > **Paul_ok:** el GPS de mierda ese
-   > *(micro-glitch)*
-   > **Gasoil:** diego estás solo en el auto?
-   > **Gripal:** qué pregunta es esa
-   > **Gasoil:** nada. me pareció.
+   | Elegís | Se manda |
+   |---|---|
+   | Estoy en un rato | hoy no estoy |
+   | Llego en 20, armen | no llego. no me esperen |
+   | Voy manejando, ahora les escribo | no estoy manejando |
+   | Por la ruta, la de siempre | por donde no hay vuelta |
+   | Corto por adentro del barrio | me están llevando por adentro |
+   | Ni idea, me lleva el GPS | no sé dónde estoy |
+   | Ahí va 📍 | (ubicación en tiempo real) |
+   | Para qué? | no me busquen |
+   | Ya llego, tranqui | ya llegué |
+
+   La primera vez Diego dice *"¿Qué…? Yo no escribí eso."*. Los pibes contestan normal ("jajaja qué decís", "dale gracioso").
+   Gasoil escribe en chino una sola vez → *"Gasoil, tanto tiempo en China te cambió las letras otra vez"*. Cierra con *"diego estás solo en el auto?"*.
 
 5. Se pone en **verde**. Guardás el celular (click derecho) y podés avanzar.
 
-## Escena 2: el tipo haciendo dedo (bucle) ✅ implementada
+## Escena 2: el tipo de traje (bucle) ✅ implementada
 
-1. Después del semáforo **se va la señal** del celular ("Sin servicio"). Si escribís, el mensaje queda en "esperando conexión".
-2. Doblás en Calle Las Tunas. Pasás un punto de la calle y **en el espejo retrovisor aparece un tipo parado haciendo dedo**. Mirando hacia adelante no estaba.
-3. Seguís unos segundos. Las luces parpadean y **volvés al mismo tramo**. El GPS "vuelve para atrás": recalcula y la distancia crece.
-4. Ahora el tipo está adelante, haciendo dedo y siguiéndote con la cabeza. Si no parás, el bucle se repite. Desde la segunda vuelta **el GPS se rompe**: estática y después nada.
-   - Vuelta 1: *"¿Qué…? Ya pasé por acá."*
-   - Vuelta 2: *"Otra vez él."*
-   - Vuelta 3: *"¿Y si paro?"*
-5. **El bucle se rompe solo si frenás al lado de él.** Se sube al auto (asiento del acompañante).
-6. Conversación con el tipo, aterradora y con referencias al Age:
-   > **Tipo:** Gracias, maestro. Hace rato que estaba ahí.
-   > **Diego:** ¿Hasta dónde vas?
-   > **Tipo:** Hasta donde vayas vos.
-   > **Tipo:** ¿Vas al country? Linda zona. De ahí no sale nadie.
-   > **Diego:** Voy a jugar al Age con unos amigos.
-   > **Tipo:** Ah, el Age. Yo jugaba. Me quedé clavado en 1200 de Elo… años.
-   > **Tipo:** Esto es igual, ¿viste? Das vueltas y vueltas y siempre volvés al mismo lugar.
-   > **Tipo:** No le hagas caso a esa (*por el GPS*). No sabe nada.
-   > **Tipo:** Dale, que tus amigos te están esperando. Nos están esperando.
-7. El GPS vuelve, pero dice **Tiempo restante: NUNCA**.
-8. Vuelve la señal y entran mensajes atrasados:
-   > **Luchex:** diego?
-   > **santi_ago:** te quedaste sin señal?
-   > **Gasoil:** diego, quién está con vos en el auto?
-   > **Gripal:** Gasoil qué decís
-   > **Gasoil:** en su ubicación hay dos puntitos.
-9. Fin del prototipo: *Continuará…*
+**Modelo:** `person.glb`, un hombre de traje escaneado, retocado: más alto y flaco, desaturado y oscuro. Siempre gira para mirarte y tiembla en los sustos.
+
+1. Después del semáforo **se va la señal** ("Sin servicio"). Lo que mandes queda en espera.
+2. En Calle Las Tunas pasás un punto y **en el espejo retrovisor aparece un tipo de traje parado bajo un farol**. Mirando hacia adelante no estaba.
+3. Las luces parpadean y **volvés al mismo tramo**. El GPS "vuelve para atrás" (recalcula, la distancia crece). Desde la 2ª vuelta el GPS se rompe.
+4. Ahora está adelante, de frente, girando el cuerpo para seguirte. **El bucle se rompe solo si frenás al lado de él.**
+5. **Se sube atrás, en el medio del asiento.** Solo se lo ve por el espejo retrovisor, enmarcado entre los dos apoyacabezas, mirándote. Cuando pasás bajo un farol se ilumina un instante.
+6. Charla (Age, "1200 de Elo", "das vueltas y siempre volvés al mismo lugar"). GPS: **Tiempo restante: NUNCA**. Si lo mirás mucho por el espejo: *"Mirá la calle, maestro. No a mí."*
+7. **Lo terrorífico:** susurra *"Nos están esperando"*… y el asiento de atrás aparece **vacío en el espejo**. Está asomado entre los asientos, con la cara al lado de la tuya. Si girás la cabeza lo ves de frente, tiembla, apagón… y desaparece. Si no girás, a los 7 segundos se apaga todo igual.
+8. Diego: *"¿Dónde…? ¿Dónde está?"* · *"La puerta no se abrió… No se abrió."*
+9. Vuelve la señal. Gasoil: *"en tu ubicación había dos puntitos. ahora hay uno solo."* · *"pero no es el tuyo."*
+10. **¡PUM!** Revienta una rueda → *Continuará…* (arranque de la escena 3).
+
+## Escena 3: la rueda pinchada (PLAN)
+
+**Objetivo de diseño:** primera vez **fuera del auto**. El jugador pierde su refugio. El miedo sube un escalón: hasta ahora todo pasaba "del otro lado del vidrio".
+
+### Lugar
+El auto queda tirado en un tramo sin casas: **descampado** con pastizales, un paredón largo con pintadas, **un solo farol que parpadea** y a lo lejos la luz roja de la antena. Silencio total: los perros dejan de ladrar.
+
+### Mecánicas nuevas
+- [ ] **Bajarse del auto:** click en la manija de la puerta. Después, caminar en primera persona (WASD + mouse).
+- [ ] **Linterna del celular** con una tecla (F), además del interruptor que ya existe en Ajustes. Batería que baja.
+- [ ] **Cambiar la rueda paso a paso** (todo con click / mantener click):
+  1. Ver cuál está pinchada (trasera derecha).
+  2. Abrir el baúl (el modelo del auto ya tiene la tapa separada: se puede animar).
+  3. Sacar crique, llave cruz y rueda de auxilio.
+  4. Aflojar 4 tuercas (mantener click, chirrido metálico).
+  5. Levantar el auto con el crique (mantener click; el auto sube de verdad).
+  6. Sacar la rueda (las ruedas del modelo son piezas separadas), poner el auxilio, ajustar.
+  7. Bajar, guardar y volver al auto.
+- [ ] Colisión simple con el auto (no atravesarlo caminando).
+
+### Escalada de terror (un susto por paso, cada uno peor)
+| Paso | Qué pasa |
+|---|---|
+| Bajarse | Silencio. La **radio del auto se prende sola**, cumbia lenta y deformada. |
+| Abrir el baúl | Entre las herramientas está **el saco del tipo de traje**, doblado. |
+| Aflojar tuercas | Cada vez que el farol parpadea, al volver la luz **hay una figura de traje en la calle, cada vez más cerca**. Solo se mueve cuando no la mirás o cuando se apaga la luz. |
+| Levantar con el crique | El auto **se balancea solo**, como si alguien se moviera adentro. Por la luneta se ve una silueta sentada en el medio del asiento de atrás. |
+| Poner el auxilio | Vibra el celular: **"Vos" mandó una foto al grupo**. Es una foto tuya agachado cambiando la rueda, sacada desde atrás. Gasoil: *"diego no te des vuelta"*. |
+| Clímax | Pasos que se acercan y una respiración pegada al oído (audio 3D). **Si te das vuelta: está a un metro.** Apagón. Si no te das vuelta, te toca el hombro (sacudón de cámara) y se apaga todo igual. |
+| Volver al auto | La puerta está trabada: **las trabas suben y bajan solas**. Cuando abre, arrancás. El GPS vuelve a la normalidad: "Llegada 23:58". En el espejo, el asiento de atrás vacío… y **se escuchan golpes desde adentro del baúl.** |
+
+### Decisiones para vos
+- [ ] **D-29** ¿Una sola figura que se acerca o varias (todas iguales, una por farol)?
+- [ ] **D-30** ¿Se puede "perder" (si te agarra, volvés al último paso) o es lineal y siempre se sigue?
+- [ ] **D-31** ¿Darse vuelta en el clímax es una elección con consecuencia (otro final) o solo cambia el susto?
+- [ ] **D-32** ¿Los golpes en el baúl abren la escena 4 (abrir el baúl) o quedan como misterio?
+
+### Assets que hacen falta
+- [ ] Crique, llave cruz, rueda de auxilio (Tripo o Sketchfab CC0/CC-BY).
+- [ ] Saco de traje doblado (Tripo).
+- [ ] Pastizal / descampado (texturas de Poly Haven + planos de pasto).
+- [ ] Sonidos: tuercas, crique, pasos en tierra, respiración, trabas de puerta (Freesound o grabados).
+- [ ] Voces nuevas de Diego (se suman a `lines.ts` → `plan/06-guion-voces.md`).
 
 ## Escenas siguientes (borrador)
 

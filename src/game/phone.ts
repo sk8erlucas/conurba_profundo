@@ -201,8 +201,8 @@ export class Phone {
   private anim = 0;
   private fromPos = new THREE.Vector3();
   private fromQuat = new THREE.Quaternion();
-  private handPos = new THREE.Vector3(0.0, -0.045, -0.235);
-  private handQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0, 0));
+  private handPos = new THREE.Vector3(0.0, -0.03, -0.175);
+  private handQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12, 0, 0));
   private dirty = true;
   private vibT = 0;
   private redrawT = 0;
@@ -232,7 +232,7 @@ export class Phone {
     const cam = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.003), new THREE.MeshStandardMaterial({ color: 0x050505 }));
     cam.position.set(-0.02, 0.06, -0.006);
     this.group.add(cam);
-    this.glow = new THREE.PointLight(0xa8c8ff, 0, 0.9, 2);
+    this.glow = new THREE.PointLight(0xa8c8ff, 0, 0.6, 2);
     this.glow.position.z = 0.05;
     this.group.add(this.glow);
     // linterna: sale por la parte de atrás del celular
@@ -462,7 +462,7 @@ export class Phone {
     let bright = this.screenOn ? 0.85 : 0;
     if (microOn) bright *= 0.45 + Math.random() * 0.6;
     this.mat.color.setScalar(bright);
-    this.glow.intensity = this.screenOn ? 0.35 * (microOn ? 0.5 : 1) : 0;
+    this.glow.intensity = this.screenOn ? (this.inHand ? 0.3 : 0.08) * (microOn ? 0.5 : 1) : 0;
     this.torch.intensity = this.flashlight ? 60 : 0;
 
     this.redrawT -= dt;

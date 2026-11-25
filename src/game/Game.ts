@@ -78,6 +78,8 @@ export class Game {
     this.car.setScreenTexture(this.gps.texture);
     this.post = new Post(this.renderer, this.scene, this.camera);
     this.story = new Story(this);
+    // interior real del auto (si falla, queda el hecho con cajas)
+    this.car.loadInterior().catch((e) => console.warn('No cargó el auto', e));
     this.registerInteractables();
 
     addEventListener('resize', () => {
@@ -200,8 +202,17 @@ export class Game {
       this.car.s = HITCH_S + 5;
     }
     if (params.has('figure')) this.world.figure.visible = true;
+    if (params.has('seated')) {
+      this.story.skipToDrive();
+      this.story.hitch.board();
+      if (params.get('seated') === 'lean') this.story.hitch.setPose('lean');
+    }
     // ver la imagen completa de la cámara del espejo
     if (params.has('mirrorcam')) (this.post.composer.passes[0] as any).camera = this.car.mirrorCam;
+    if (params.has('mirrorfov')) {
+      this.car.mirrorCam.fov = Number(params.get('mirrorfov'));
+      this.car.mirrorCam.updateProjectionMatrix();
+    }
     const s = n('s');
     if (s !== undefined) this.car.s = s;
     this.car.lookYaw = n('yaw') ?? 0;
@@ -270,6 +281,9 @@ export class Game {
     phone.clock = gps.clock;
     gps.update(dt, car.s, car.speed, car.yaw);
     world.update(dt, this.time, car.group.position);
+    let near = Infinity;
+    for (const l of world.lamps) if (l.on) near = Math.min(near, l.pos.distanceTo(car.group.position));
+    car.setStreetLight(Math.max(0, 1 - near / 13));
     story.update(dt);
     audio.setDrive(Math.min(1, Math.abs(car.speed) / 9), car.throttle);
     audio.updateListener(this.camera);
@@ -300,6 +314,16 @@ export class Game {
     if (!text && phone.notification && phone.state === 'rest') text = '';
     hint.value = text;
     input.endFrame();
+  }
+
+  private v1 = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
+  private v3 = new THREE.Vector3();
+  /** ¿el jugador está mirando el espejo retrovisor? */
+  lookingAtMirror() {
+    const c = this.camera.getWorldPosition(this.v1);
+    const m = this.car.mirrorWorld(this.v2).sub(c).normalize();
+    return this.camera.getWorldDirection(this.v3).dot(m) > 0.985;
   }
 
   private autoLog = '';

@@ -43,6 +43,21 @@ const SIGNAL_LOST_S = 60;
 const A1 = ['Estoy en un rato', 'Llego en 20, armen', 'Voy manejando, ahora les escribo'];
 const A2 = ['Por la ruta, la de siempre', 'Corto por adentro del barrio', 'Ni idea, me lleva el GPS'];
 const A3 = ['Ahí va 📍', 'Para qué?', 'Ya llego, tranqui'];
+/**
+ * Lo que elegís se escribe bien… pero al mandarlo aparece OTRA cosa.
+ * Es la gracia: el chat parece normal y los pibes contestan como si nada.
+ */
+const WRONG: Record<string, string> = {
+  'Estoy en un rato': 'hoy no estoy',
+  'Llego en 20, armen': 'no llego. no me esperen',
+  'Voy manejando, ahora les escribo': 'no estoy manejando',
+  'Por la ruta, la de siempre': 'por donde no hay vuelta',
+  'Corto por adentro del barrio': 'me están llevando por adentro',
+  'Ni idea, me lleva el GPS': 'no sé dónde estoy',
+  'Para qué?': 'no me busquen',
+  'Ya llego, tranqui': 'ya llegué',
+};
+
 const RED_LINES: LineId[] = ['diego_rojo_1', 'diego_rojo_2', 'diego_rojo_3', 'diego_rojo_4'];
 
 /**
@@ -66,6 +81,8 @@ export class Story {
   private dialogueDone = false;
   private staredLine = false;
   private stareT = 0;
+  private wrongCount = 0;
+  private vanished = false;
 
   constructor(private g: Game) {
     const p = g.path.pointAt(HITCH_S);
@@ -144,12 +161,23 @@ export class Story {
         phone.setDraft(text.slice(0, i));
         await this.wait(0.03 + Math.random() * 0.05);
       }
-      await this.wait(0.3);
+      await this.wait(0.35);
       phone.setDraft('');
     }
-    phone.sendMine('grupo', text, kind);
+    const wrong = WRONG[text];
+    if (wrong) {
+      // sale otra cosa: un parpadeo apenas, nada de estática fuerte
+      phone.flicker(0.18);
+      audio.staticBurst(0.12, 0.05);
+    }
+    phone.sendMine('grupo', wrong ?? text, kind);
     audio.pop(true);
-    await this.wait(0.7);
+    await this.wait(0.9);
+    if (wrong) {
+      this.wrongCount++;
+      if (this.wrongCount === 1) await this.line('diego_mensaje_1');
+      else if (this.wrongCount === 3) await this.line('diego_mensaje_2');
+    }
   }
 
   // ------------------------------------------------------------ eventos
@@ -165,7 +193,7 @@ export class Story {
     this.sched.update(dt);
     this.t += dt;
     const { phone, audio, car, path } = this.g;
-    this.hitch.update(dt, car.group.position, car.lookYaw, this.t);
+    this.hitch.update(dt, car.group.position, this.t);
 
     // perros a lo lejos, siempre
     this.nextBark -= dt;
@@ -202,10 +230,10 @@ export class Story {
       if (this.loops >= 1 && Math.abs(car.speed) < 0.05 && car.s > HITCH_S - 16 && car.s < HITCH_S + 1.5) this.board();
     }
 
-    if (this.state === 'passenger') {
-      // si lo mirás mucho rato…
-      if (this.hitch.isLookedAt()) this.stareT += dt;
-      if (!this.staredLine && this.stareT > 2.5) {
+    if (this.state === 'passenger' && !this.vanished) {
+      // si lo mirás mucho por el espejo…
+      if (this.g.lookingAtMirror()) this.stareT += dt;
+      if (!this.staredLine && this.stareT > 3) {
         this.staredLine = true;
         this.line('tipo_mira');
       }
@@ -213,7 +241,7 @@ export class Story {
 
     if ((this.state === 'passenger' || this.state === 'drive') && this.dialogueDone && car.s > path.length - 25) {
       this.state = 'end';
-      this.g.end();
+      this.tireBang();
     }
   }
 
@@ -233,12 +261,13 @@ export class Story {
     await this.msg('Paul_ok', 'el teacher siempre llega tarde jajaja', 1.2);
     const a1 = await this.ask(A1);
     await this.send(A1[a1]);
-    await this.msg('Luchex', 'jajaja dale. por dónde venís?', 1.4);
+    await this.msg('Luchex', ['jajaja qué decís, si sos el que más quería jugar', 'jaja no seas mala leche, te esperamos', 'jajaja y entonces quién escribe?'][a1], 1.6);
+    await this.msg('Luchex', 'dale gracioso. por dónde venís?', 1.3);
     const a2 = await this.ask(A2);
     await this.send(A2[a2]);
     await this.msg(
       'santi_ago',
-      ['la ruta a esta hora es un desierto, ojo', 'por adentro? de noche? sos valiente eh', 'el GPS ese te va a meter en cualquier lado jaja'][a2],
+      ['re poético el profe hoy jaja', 'quién te lleva? te pediste un remis? jaja', 'el GPS ese te va a meter en cualquier lado jaja'][a2],
       1.4,
     );
     // el chiste de China: UNA sola vez
@@ -250,7 +279,8 @@ export class Story {
     const a3 = await this.ask(A3);
     if (a3 === 0) await this.send('Ubicación en tiempo real', 'location');
     else await this.send(A3[a3]);
-    if (a3 === 1) await this.msg('Luchex', 'para saber cuánto te falta, desconfiado', 1.3);
+    if (a3 === 1) await this.msg('Luchex', 'nadie te busca jaja, te esperamos para jugar', 1.3);
+    if (a3 === 2) await this.msg('Luchex', 'dónde? no te veo jaja', 1.3);
     await this.msg(
       'santi_ago',
       a3 === 0
@@ -342,13 +372,14 @@ export class Story {
     this.lockDrive = true;
     const { phone, audio, car, gps } = this.g;
     if (phone.inHand) phone.putDown();
+    // se sube atrás: puerta trasera
     audio.door();
-    car.shake = 0.8;
-    await this.wait(0.9);
+    car.shake = 0.6;
+    await this.wait(1.1);
     this.hitch.board();
     audio.door(true);
     car.shake = 1;
-    await this.wait(1.2);
+    await this.wait(1.4);
     await this.line('tipo_01');
     await this.line('diego_01');
     await this.line('tipo_02', 0.8);
@@ -356,31 +387,80 @@ export class Story {
     await this.line('gps_nunca');
     await this.line('tipo_03');
     this.lockDrive = false;
-    this.g.car.maxSpeed = 6; // con él al lado, nadie acelera
+    this.g.car.maxSpeed = 6; // con él atrás, nadie acelera
     this.state = 'passenger';
     await this.wait(2);
     await this.line('tipo_04');
     await this.line('diego_02');
     await this.line('tipo_05', 0.8);
     await this.line('tipo_06', 1.2);
-    await this.line('tipo_07');
+    await this.line('tipo_07', 1.5);
+    await this.vanishSequence();
     // vuelve la señal: entran los mensajes atrasados
     phone.setSignal(3);
     await this.wait(1.2);
     for (const [from, text, gap] of [
       ['Luchex', 'diego?', 1.4],
       ['santi_ago', 'te quedaste sin señal?', 1.6],
-      ['Gasoil', 'diego, quién está con vos en el auto?', 2.2],
+      ['Gasoil', 'diego, quién estaba con vos en el auto?', 2.2],
       ['Gripal', 'Gasoil qué decís', 1.4],
-      ['Gasoil', 'en su ubicación hay dos puntitos.', 0],
+      ['Gasoil', 'en tu ubicación había dos puntitos. ahora hay uno solo.', 2.0],
+      ['Gasoil', 'pero no es el tuyo.', 0],
     ] as const) {
       phone.receive('grupo', from, text);
       audio.pop();
       await this.wait(gap);
     }
-    await this.wait(5);
-    await this.line('tipo_08');
+    await this.wait(3);
     this.dialogueDone = true;
+  }
+
+  /**
+   * Lo terrorífico del acompañante: susurra, se asoma entre los asientos al lado de tu cara
+   * (el asiento de atrás queda vacío en el espejo) y cuando lo mirás, desaparece.
+   */
+  private async vanishSequence() {
+    const { audio, car, post, world } = this.g;
+    // se mueve sin que lo veas: el espejo muestra el asiento vacío
+    this.hitch.setPose('lean');
+    await this.line('tipo_08', 0.2);
+    // esperar a que gires la cabeza hacia él (o 7 segundos)
+    const looked = await this.sched.until(() => car.lookYaw < -0.95, 7);
+    if (looked) {
+      audio.sting();
+      post.boost = 0.7;
+      this.hitch.twitch = 1;
+      car.shake = 1;
+      await this.wait(0.55);
+    }
+    // apagón
+    for (const l of world.lamps) l.on = false;
+    const hl = car.headlightsOn;
+    if (hl) car.toggleHeadlights();
+    audio.staticBurst(0.7, 0.25);
+    post.boost = 0.9;
+    this.hitch.vanish();
+    this.vanished = true;
+    await this.wait(0.7);
+    for (const l of world.lamps) l.on = true;
+    if (hl && !car.headlightsOn) car.toggleHeadlights();
+    post.boost = 0;
+    await this.wait(1.2);
+    await this.line('diego_donde');
+    await this.wait(0.6);
+    await this.line('diego_puerta');
+  }
+
+  /** cliffhanger: revienta la rueda (arranque de la escena 3) */
+  private async tireBang() {
+    const { audio, car } = this.g;
+    audio.tireBang();
+    car.shake = 1.4;
+    car.speed = 0;
+    this.lockDrive = true;
+    await this.wait(0.8);
+    await this.line('diego_rueda', 0.6);
+    this.g.end();
   }
 
   // ------------------------------------------------------------ debug
@@ -409,8 +489,7 @@ export class Story {
 
   debugPassenger() {
     this.skipToDrive();
-    this.hitch.board();
-    this.g.gps.setMode('never');
-    this.state = 'passenger';
+    this.loops = 1;
+    this.board();
   }
 }

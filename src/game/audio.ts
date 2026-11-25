@@ -397,6 +397,44 @@ export class AudioSys {
     if (close) this.thump();
   }
 
+  /** reventón de la rueda: explosión seca y después la goma golpeando */
+  tireBang() {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const s = this.src(this.white);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1800;
+    const g = c.createGain();
+    this.env(g, t, 1.0, 0.002, 0.35);
+    s.connect(lp).connect(g).connect(this.master);
+    g.connect(this.reverbIn);
+    s.start(t);
+    s.stop(t + 0.5);
+    const o = c.createOscillator();
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.exponentialRampToValueAtTime(30, t + 0.4);
+    const og = c.createGain();
+    this.env(og, t, 0.9, 0.003, 0.45);
+    o.connect(og).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.5);
+    // flap-flap-flap de la goma, cada vez más lento
+    let k = t + 0.35;
+    for (let i = 0; i < 9; i++) {
+      const f = this.src(this.white);
+      const bp = c.createBiquadFilter();
+      bp.type = 'lowpass';
+      bp.frequency.value = 300;
+      const fg = c.createGain();
+      this.env(fg, k, 0.5 - i * 0.04, 0.004, 0.08);
+      f.connect(bp).connect(fg).connect(this.master);
+      f.start(k, Math.random());
+      f.stop(k + 0.15);
+      k += 0.13 + i * 0.05;
+    }
+  }
+
   /** susto suave (algo en el espejo) */
   lowSting() {
     const c = this.ctx;

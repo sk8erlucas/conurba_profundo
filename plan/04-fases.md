@@ -76,6 +76,29 @@ Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la an
 
 ---
 
+## Fase 2c: Modelos reales + correcciones del 2º playtest
+- [x] Auto real (`2009_skoda_superb.glb`, CC-BY): interior con pantalla central = GPS
+- [x] Tipo de traje (`person.glb`, CC-BY) retocado para dar miedo
+- [x] Lo que mandás sale cambiado ("Estoy en un rato" → "hoy no estoy")
+- [x] Celular más cerca de la cara
+- [x] El tipo se sube **atrás** y se lo ve por el espejo
+- [x] Se asoma al lado tuyo y desaparece
+- [x] Cliffhanger: revienta la rueda
+- [x] `plan/06-guion-voces.md` generado desde `lines.ts` (formato `[[emoción]] texto`)
+- [x] Primera voz de ElevenLabs en el juego (`diego_rojo_1`)
+- [ ] Sacar los logos de la marca de las texturas del auto (volante, parrilla)
+- [ ] Generar el resto de las voces
+
+## Fase 2d: Escena 3, la rueda (ver [03-guion-y-escenas.md](03-guion-y-escenas.md#escena-3-la-rueda-pinchada-plan))
+- [ ] Responder D-29 a D-32
+- [ ] Caminar fuera del auto + colisión simple
+- [ ] Linterna con tecla y batería
+- [ ] Cambio de rueda paso a paso (baúl, tuercas, crique, auxilio)
+- [ ] Escalada de sustos por paso
+- [ ] Assets: crique, llave cruz, auxilio, saco, descampado, sonidos
+
+---
+
 ## Fase 3 — Arte de la escena 1
 **Meta:** la esquina del conurbano se ve real.
 

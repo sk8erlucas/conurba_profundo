@@ -21,6 +21,8 @@ export const LINES = {
   diego_raro: { speaker: 'Diego', text: '…¿Qué fue eso?', emotion: '[susurro, asustado]' },
   diego_vibra: { speaker: 'Diego', text: '¿Quién jode a esta hora?', emotion: '[resoplando]' },
   diego_gasoil: { speaker: 'Diego', text: '¿Solo? Obvio que estoy solo…', emotion: '[en voz baja, mirando para atrás]' },
+  diego_mensaje_1: { speaker: 'Diego', text: '¿Qué…? Yo no escribí eso.', emotion: '[confundido, en voz baja]' },
+  diego_mensaje_2: { speaker: 'Diego', text: 'Otra vez… yo no puse eso.', emotion: '[nervioso, mirando el celular]' },
   diego_verde: { speaker: 'Diego', text: 'Verde. Por fin.', emotion: '[alivio cansado]' },
 
   // --- Escena 2: el tipo haciendo dedo ---
@@ -47,7 +49,12 @@ export const LINES = {
   diego_03: { speaker: 'Diego', text: '…', emotion: '[respiración contenida]' },
   tipo_07: { speaker: 'Tipo', text: 'Dale, que tus amigos te están esperando.', emotion: '[amable]' },
   tipo_08: { speaker: 'Tipo', text: 'Nos están esperando.', emotion: '[susurro, muy cerca]' },
-  tipo_mira: { speaker: 'Tipo', text: 'Mirá la calle, maestro.', emotion: '[sin girarse, frío]' },
+  tipo_mira: { speaker: 'Tipo', text: 'Mirá la calle, maestro. No a mí.', emotion: '[sin moverse, frío]' },
+  diego_donde: { speaker: 'Diego', text: '¿Dónde…? ¿Dónde está?', emotion: '[aterrado, respiración agitada]' },
+  diego_puerta: { speaker: 'Diego', text: 'La puerta no se abrió… No se abrió.', emotion: '[en shock, susurrando]' },
+
+  // --- Final de la escena 2 / arranque de la escena 3 (la rueda) ---
+  diego_rueda: { speaker: 'Diego', text: '¡No, no, no! ¿Qué fue eso?', emotion: '[gritando del susto]' },
 } satisfies Record<string, Line>;
 
 export type LineId = keyof typeof LINES;

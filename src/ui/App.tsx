@@ -55,7 +55,12 @@ export function App({ onStart, onResume }: Props) {
       {s === 'end' && (
         <div class="overlay">
           <h2>Continuará…</h2>
-          <p>Fin del prototipo · Escena 1</p>
+          <p>Fin del prototipo · Escenas 1 y 2 · Próximamente: la rueda</p>
+          <p class="credits">
+            Modelos (CC BY 4.0, Sketchfab): «2009 Skoda Superb» por BHP3D · «Person» por scanontherun
+            <br />
+            Voces: ElevenLabs · Hecho con three.js y Preact
+          </p>
           <button onClick={() => location.reload()}>Jugar de nuevo</button>
         </div>
       )}

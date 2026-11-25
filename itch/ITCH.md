@@ -80,11 +80,13 @@ Y el semáforo está en rojo.
 | **Click derecho** | Guardar el celular |
 | **Esc** | Pausa |
 
-**Estado:** prototipo, escenas 1 y 2 de varias. Todo el arte y el sonido se generan con código.
+**Estado:** prototipo, escenas 1 y 2 de varias. Próximamente: la rueda. Todo el arte y el sonido se generan con código.
 
 ⚠️ *Contiene sonidos fuertes, luces que parpadean y sustos.*
 
 Hecho con Three.js, Preact y Web Audio. Funciona en Chrome, Edge y Firefox de escritorio.
+
+**Créditos:** modelos de Sketchfab bajo CC BY 4.0: «2009 Skoda Superb» por BHP3D, «Person» por scanontherun. Voces generadas con ElevenLabs.
 
 ---
 

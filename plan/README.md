@@ -12,6 +12,7 @@
 | [03-guion-y-escenas.md](03-guion-y-escenas.md) | Trama, escenas y la escena inicial del semáforo en detalle |
 | [04-fases.md](04-fases.md) | Plan de desarrollo por fases con checklists |
 | [05-voces-elevenlabs.md](05-voces-elevenlabs.md) | Casting, requisitos y pasos para las voces |
+| [06-guion-voces.md](06-guion-voces.md) | **Todas las líneas listas para pegar en ElevenLabs** (`[[emoción]] texto`) |
 
 Para correr el juego: ver el [README](../README.md) de la raíz.
 
@@ -26,7 +27,9 @@ Para correr el juego: ver el [README](../README.md) de la raíz.
 - [~] Fase 2: atmósfera (gran parte hecha)
 - [x] Correcciones del primer playtest incorporadas (Fase 2b)
 - [x] Escena 2: el tipo haciendo dedo y el bucle
+- [x] Modelos reales: auto y tipo de traje (Fase 2c)
 - [ ] **Playtest de las escenas 1 y 2** ← siguiente paso
+- [ ] Escena 3: la rueda (plan listo, faltan decisiones D-29 a D-32)
 - [ ] Voces (ElevenLabs) y modelos (Tripo)
 - [ ] Fase 3: assets reales (Blender + Sketchfab + fotos)
 

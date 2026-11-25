@@ -52,3 +52,5 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 .subtitle.sp-tipo { color: #f3d9b0; }
 .subtitle.sp-tipo .speaker { color: #ffb070; }
 .subtitle.sp-gps { color: #9fc8ff; font-style: normal; }
+
+.overlay .credits { font-size: 12px; opacity: 0.5; line-height: 1.6; margin-top: 10px; }
