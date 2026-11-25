@@ -29,7 +29,9 @@ Para correr el juego: ver el [README](../README.md) de la raíz.
 - [x] Escena 2: el tipo haciendo dedo y el bucle
 - [x] Modelos reales: auto y tipo de traje (Fase 2c)
 - [ ] **Playtest de las escenas 1 y 2** ← siguiente paso
-- [ ] Escena 3: la rueda (plan listo, faltan decisiones D-29 a D-32)
+- [x] Plan de la escena 3: la rueda (decisiones respondidas)
+- [ ] Programar la escena 3 (pausado por ahora)
+- [ ] En algún momento: repo público (`D-17`)
 - [ ] Voces (ElevenLabs) y modelos (Tripo)
 - [ ] Fase 3: assets reales (Blender + Sketchfab + fotos)
 

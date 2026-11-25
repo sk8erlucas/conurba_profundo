@@ -90,7 +90,7 @@ Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la an
 - [ ] Generar el resto de las voces
 
 ## Fase 2d: Escena 3, la rueda (ver [03-guion-y-escenas.md](03-guion-y-escenas.md#escena-3-la-rueda-pinchada-plan))
-- [ ] Responder D-29 a D-32
+- [x] Responder D-29 a D-32 (una figura, lineal, un final, el baúl abre la escena 4)
 - [ ] Caminar fuera del auto + colisión simple
 - [ ] Linterna con tecla y batería
 - [ ] Cambio de rueda paso a paso (baúl, tuercas, crique, auxilio)
@@ -145,6 +145,7 @@ Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la an
 ---
 
 ## Fase 6 — Lanzamiento
+- [ ] **Hacer público el repo** (ver `D-17` en decisiones)
 - [ ] Dominio (`D-16`)
 - [ ] Imagen OG para compartir, título y descripción
 - [ ] Trailer corto / gif de la escena del semáforo

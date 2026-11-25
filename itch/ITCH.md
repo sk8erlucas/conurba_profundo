@@ -8,7 +8,7 @@ Todo lo que hay que cargar en **itch.io → Dashboard → Create new project**, 
 |---|---|
 | `conurba-profundo-web.zip` | El juego. Se sube en **Uploads**. Se regenera con `npm run package:itch` |
 | `cover.png` | **Cover image** (630×500) |
-| `screenshots/*.png` | **Screenshots** (1280×720). Subilas en este orden: 01, 02, 03, 05, 04 (la 00 es la pantalla de título, opcional) |
+| `screenshots/*.png` | **Screenshots** (1280×720). Subilas en este orden: 01-semaforo, 02-celular, 05-el-tipo, 03-espejo, 04-asomado (la 00, pantalla de título, es opcional) |
 
 ---
 
@@ -68,6 +68,7 @@ Y el semáforo está en rojo.
 - Un viaje en primera persona dentro de un auto viejo, por un barrio que se genera con código.
 - Un celular que podés agarrar, con el chat del grupo *"Age of empires lovers"*... que no siempre manda lo que vos escribís.
 - Un GPS que te va diciendo por dónde ir, y que recalcula. Todo el tiempo. Siempre unos metros más atrás.
+- Un tipo de traje que primero aparece solo en el espejo retrovisor. Y que después se sube.
 - Sonido 3D: con auriculares vas a saber de qué lado ladran los perros.
 
 **Controles**

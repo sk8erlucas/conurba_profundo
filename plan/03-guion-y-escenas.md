@@ -97,11 +97,14 @@ El auto queda tirado en un tramo sin casas: **descampado** con pastizales, un pa
 | Clímax | Pasos que se acercan y una respiración pegada al oído (audio 3D). **Si te das vuelta: está a un metro.** Apagón. Si no te das vuelta, te toca el hombro (sacudón de cámara) y se apaga todo igual. |
 | Volver al auto | La puerta está trabada: **las trabas suben y bajan solas**. Cuando abre, arrancás. El GPS vuelve a la normalidad: "Llegada 23:58". En el espejo, el asiento de atrás vacío… y **se escuchan golpes desde adentro del baúl.** |
 
-### Decisiones para vos
-- [ ] **D-29** ¿Una sola figura que se acerca o varias (todas iguales, una por farol)?
-- [ ] **D-30** ¿Se puede "perder" (si te agarra, volvés al último paso) o es lineal y siempre se sigue?
-- [ ] **D-31** ¿Darse vuelta en el clímax es una elección con consecuencia (otro final) o solo cambia el susto?
-- [ ] **D-32** ¿Los golpes en el baúl abren la escena 4 (abrir el baúl) o quedan como misterio?
+### Decisiones (respondidas)
+- [x] **D-29** **Una sola figura** que se acerca.
+- [x] **D-30** **No se puede perder.** Es lineal: siempre se sigue.
+- [x] **D-31** **Un solo final.** Darse vuelta o no solo cambia el susto.
+- [x] **D-32** **Sí: los golpes en el baúl abren la escena 4.**
+
+## Escena 4: el baúl (idea)
+Los golpes desde adentro del baúl. Hay que parar y abrirlo. A definir.
 
 ### Assets que hacen falta
 - [ ] Crique, llave cruz, rueda de auxilio (Tripo o Sketchfab CC0/CC-BY).
