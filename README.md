@@ -18,15 +18,13 @@ Abrí http://localhost:5173 y apretá **Arrancar**.
 | **W** | Avanzar (el auto dobla solo y sigue el camino) |
 | **S** | Frenar / retroceder |
 | **Mouse** | Mirar |
-| **Click** | Usar: agarrar el celular, responder, pantalla del GPS, luces, radio, bocina |
-| **Click derecho** | Guardar el celular |
-| **Mouse arriba/abajo, rueda, flechas o 1-2-3** | Elegir respuesta con el celular en la mano |
-| **Click / Enter** | Enviar respuesta |
+| **Click** | Usar: agarrar el celular, pantalla del GPS, luces, radio, bocina |
+| **Con el celular en la mano** | El mouse mueve el dedo · **Click** toca · **Backspace** atrás · **1-2-3** respuestas rápidas · **Click derecho** guardar (mientras lo usás no se puede manejar) |
 | **Esc** | Pausa |
 
 ## Estado
 
-Prototipo de la **Escena 1 (el semáforo)**. Arte procedural, sin modelos externos todavía. Ver el plan en [plan/](plan/README.md).
+Prototipo de las **escenas 1 (el semáforo) y 2 (el tipo haciendo dedo)**. Arte procedural, sin modelos externos todavía. Ver el plan en [plan/](plan/README.md).
 
 ## Stack
 
@@ -42,9 +40,11 @@ src/
   main.tsx            arranque
   game/
     Game.ts           loop, render, interacción (raycast desde la mira)
-    scene1.ts         guion de la escena del semáforo
-    car.ts            auto en primera persona sobre rieles
-    phone.ts          celular 3D con chat (canvas como textura)
+    story.ts          guion: semáforo + chat, sin señal, espejo, bucle, acompañante
+    lines.ts          todas las líneas habladas (guion para ElevenLabs)
+    hitchhiker.ts     el tipo que hace dedo (parado y sentado)
+    car.ts            auto en primera persona sobre rieles + espejo retrovisor real
+    phone.ts          celular 3D: inicio, chats, fotos, mapas, ajustes (linterna); dedo/cursor
     gps.ts            pantalla táctil con mapa + voz + recálculo
     world.ts          barrio procedural: casas, calles, postes, cables, semáforo
     path.ts           recorrido y calles
@@ -73,5 +73,11 @@ Genera `itch/conurba-profundo-web.zip`. Textos, portada y capturas en [itch/](it
 - `&phone` arranca con el celular en la mano
 - `&exp=1.4` exposición
 - `&figure` muestra la silueta
+- `&phone` (o `&phone=home`, `=photos`, `=settings`, `=chats`) con el celular en la mano; `&cx=270&cy=900` posición del dedo
+- `&mirror` el tipo recién aparecido en el espejo · `&mirrorcam` ver lo que ve la cámara del espejo
+- `&loop` dentro del bucle · `&passenger` con el tipo sentado al lado
+- `&auto&speed=3` el juego se juega solo (sin render) y escribe en la consola cada cambio de estado: sirve para probar que la historia corre de punta a punta
+
+Voces: poné `public/voices/<id>.mp3` (ids en `src/game/lines.ts`) y se reproducen solas.
 
 Ejemplo: http://localhost:5173/?debug&green&s=120

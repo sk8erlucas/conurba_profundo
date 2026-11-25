@@ -7,19 +7,26 @@ import { Phone } from './phone';
 import { GPS } from './gps';
 import { AudioSys } from './audio';
 import { Post } from './post';
-import { Scene1 } from './scene1';
-import { screen, hint, fade } from '../ui/store';
+import { Story, HITCH_S } from './story';
+import { screen, hint, fade, aiming } from '../ui/store';
 
 export interface Interactable {
   object: THREE.Object3D;
   hint: (hit: THREE.Intersection) => string | null;
   click: (hit: THREE.Intersection) => void;
-  hover?: (hit: THREE.Intersection | null) => void;
 }
 
 const params = new URLSearchParams(location.search);
 /** ?debug arranca sin pantalla de título ni pointer lock (para capturas) */
 export const DEBUG = params.has('debug');
+
+/** ?speed=3 acelera el tiempo (para probar la historia entera) */
+const SPEED = Number(params.get('speed') ?? 1);
+/** ?auto juega solo: agarra el celular, contesta, maneja y frena junto al tipo */
+const AUTO = params.has('auto');
+
+/** sensibilidad del dedo sobre la pantalla del celular */
+const FINGER = 1.5;
 
 export class Game {
   renderer: THREE.WebGLRenderer;
@@ -33,7 +40,7 @@ export class Game {
   gps: GPS;
   audio = new AudioSys();
   post: Post;
-  scene1: Scene1;
+  story: Story;
 
   private timer = new THREE.Timer();
   private started = false;
@@ -43,7 +50,6 @@ export class Game {
   private fadeSpeed = 0.5;
   private interactables: Interactable[] = [];
   private raycaster = new THREE.Raycaster();
-  private selAccum = 0;
   private center = new THREE.Vector2();
 
   constructor(container: HTMLElement) {
@@ -54,6 +60,8 @@ export class Game {
     this.renderer.toneMappingExposure = Number(params.get('exp') ?? 1.1);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // las sombras se recalculan una vez por frame (no también para el espejo)
+    this.renderer.shadowMap.autoUpdate = false;
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.01, 450);
@@ -69,7 +77,7 @@ export class Game {
     this.gps = new GPS(this.path);
     this.car.setScreenTexture(this.gps.texture);
     this.post = new Post(this.renderer, this.scene, this.camera);
-    this.scene1 = new Scene1(this);
+    this.story = new Story(this);
     this.registerInteractables();
 
     addEventListener('resize', () => {
@@ -80,6 +88,11 @@ export class Game {
     });
 
     if (DEBUG) this.applyDebug();
+    if (AUTO) {
+      // simulación sin render (rápida, sirve en Chrome headless con tiempo virtual)
+      setInterval(() => this.update((1 / 60) * SPEED), 16);
+      return;
+    }
     this.loop();
   }
 
@@ -87,24 +100,16 @@ export class Game {
     const { phone, car, gps, audio } = this;
     this.interactables.push({
       object: phone.group,
-      hint: (hit) => {
-        if (phone.state === 'rest') return 'Agarrar celular';
-        if (phone.state === 'hand') return phone.hitOption(hit.uv) >= 0 ? 'Responder' : null;
-        return null;
-      },
-      click: (hit) => {
-        if (phone.state === 'rest') {
-          phone.pickUp();
-          this.scene1.onPhonePicked();
-          return;
-        }
-        const i = phone.hitOption(hit.uv);
-        if (i >= 0) this.scene1.onChoose(i);
+      hint: () => (phone.state === 'rest' ? 'Agarrar celular' : null),
+      click: () => {
+        if (phone.state !== 'rest') return;
+        audio.click();
+        phone.pickUp();
       },
     });
     this.interactables.push({
       object: car.screen,
-      hint: () => 'Repetir indicación',
+      hint: () => (gps.mode === 'broken' ? 'Tocar pantalla' : 'Repetir indicación'),
       click: () => {
         audio.click();
         gps.repeat();
@@ -141,7 +146,7 @@ export class Game {
     this.fadeTarget = 0;
     this.fadeSpeed = 0.4;
     this.input.lock();
-    this.scene1.begin();
+    this.story.begin();
   }
 
   resume() {
@@ -173,107 +178,107 @@ export class Game {
   }
 
   private applyDebug() {
+    this.audio.init(this.world.hums);
     this.started = true;
     screen.value = 'playing';
     fade.value = 0;
     this.fadeTarget = 0;
-    this.scene1.begin();
+    this.story.begin();
     const n = (k: string) => (params.has(k) ? Number(params.get(k)) : undefined);
-    if (params.has('green')) this.scene1.skipToDrive();
+    if (params.has('green')) this.story.skipToDrive();
+    if (params.has('mirror')) {
+      // el tipo recién aparecido, visto solo por el espejo
+      this.story.debugMirror();
+      this.car.s = HITCH_S + 14;
+    }
+    if (params.has('loop')) {
+      this.story.debugLoop();
+      this.car.s = HITCH_S - 22;
+    }
+    if (params.has('passenger')) {
+      this.story.debugPassenger();
+      this.car.s = HITCH_S + 5;
+    }
+    if (params.has('figure')) this.world.figure.visible = true;
+    // ver la imagen completa de la cámara del espejo
+    if (params.has('mirrorcam')) (this.post.composer.passes[0] as any).camera = this.car.mirrorCam;
     const s = n('s');
     if (s !== undefined) this.car.s = s;
     this.car.lookYaw = n('yaw') ?? 0;
     this.car.lookPitch = n('pitch') ?? -0.05;
-    if (params.has('figure')) this.world.figure.visible = true;
     if (params.has('phone')) {
-      this.phone.mode = 'chat';
-      this.phone.messages = [
+      this.story.state = 'chat';
+      const c = this.phone.chats.grupo;
+      c.messages.push(
         { from: 'Luchex', text: 'diego estas para jugar?', time: '23:12' },
         { from: 'santi_ago', text: 'dale que armamos 3v3', time: '23:12' },
-        { from: '加斯顿', text: '你们什么时候开始？', time: '23:12' },
-        { from: 'Gripal', text: 'traducí gastón', time: '23:12' },
-      ];
-      this.phone.setOptions(['Estoy en un rato', 'Llego en 20, armen', 'Voy manejando, ahora les escribo']);
+        { from: 'Gripal', text: 'yo voy con francos, no me rompan las bolas', time: '23:12' },
+        { from: 'Paul_ok', text: 'el teacher siempre llega tarde jajaja', time: '23:12' },
+      );
+      this.phone.notification = { chatId: 'grupo', from: 'Luchex', text: '', count: 1 };
       this.phone.pickUp(true);
+      this.phone.setOptions('grupo', ['Estoy en un rato', 'Llego en 20, armen', 'Voy manejando, ahora les escribo']);
+      const v = params.get('phone');
+      if (v === 'home' || v === 'photos' || v === 'settings' || v === 'chats') {
+        this.phone.back();
+        if (v !== 'chats') this.phone.back();
+        if (v === 'photos') this.phone.view = { kind: 'photos' };
+        if (v === 'settings') this.phone.view = { kind: 'settings' };
+      }
+      const cx = n('cx');
+      const cy = n('cy');
+      if (cx !== undefined && cy !== undefined) this.phone.cursor.set(cx, cy);
     }
   }
 
   private loop = () => {
     requestAnimationFrame(this.loop);
     this.timer.update();
-    const dt = Math.min(this.timer.getDelta(), 0.05);
+    const dt = Math.min(this.timer.getDelta(), 0.05) * SPEED;
     if (this.started && !this.paused) this.update(dt);
     else if (!this.started) {
       // pantalla de título: la cámara mira despacito
       this.time += dt;
       this.car.lookYaw = Math.sin(this.time * 0.15) * 0.25;
-      this.car.update(0, this.input, true, false);
+      this.car.update(0, this.input, true, false, false);
       this.world.update(dt, this.time, this.car.group.position);
       this.gps.update(dt, this.car.s, 0, this.car.yaw);
       this.phone.update(dt);
     }
-    // fundido
     const f = fade.value;
     if (f !== this.fadeTarget) {
       const step = dt * this.fadeSpeed;
       fade.value = f < this.fadeTarget ? Math.min(this.fadeTarget, f + step) : Math.max(this.fadeTarget, f - step);
     }
+    // espejo retrovisor primero (con las sombras del frame anterior), después la imagen
+    this.car.renderMirror(this.renderer, this.scene);
+    this.renderer.shadowMap.needsUpdate = true;
     this.post.render(this.time);
   };
 
   private update(dt: number) {
     this.time += dt;
-    const { car, input, phone, gps, world, audio, scene1 } = this;
+    const { car, input, phone, gps, world, audio, story } = this;
 
-    const choosing = phone.state === 'hand' && !!phone.options;
-    const lurched = car.update(dt, input, scene1.blocked, !choosing);
-    if (lurched) scene1.onLurch();
+    // con el celular en la mano: no se maneja y la vista queda fija
+    if (AUTO) this.autoPlay();
+    const usingPhone = phone.inHand;
+    aiming.value = !usingPhone;
+    const lurched = car.update(dt, input, story.blocked, !usingPhone, !usingPhone && !story.lockDrive);
+    if (lurched) story.onLurch();
     if (phone.update(dt)) audio.buzz();
     phone.clock = gps.clock;
     gps.update(dt, car.s, car.speed, car.yaw);
     world.update(dt, this.time, car.group.position);
-    scene1.update(dt);
+    story.update(dt);
     audio.setDrive(Math.min(1, Math.abs(car.speed) / 9), car.throttle);
     audio.updateListener(this.camera);
 
-    // click derecho: guardar celular
-    if (input.rightClicked && phone.inHand) {
-      phone.putDown();
-      scene1.onPhoneDown();
-    }
-
-    // elegir respuesta en el celular: sin cursor (pointer lock), así que se elige
-    // moviendo el mouse arriba/abajo, con la rueda, flechas o 1-2-3; click/Enter envía
-    if (choosing) {
-      this.selAccum += input.mouseDY;
-      if (Math.abs(this.selAccum) > 55) {
-        phone.moveSelection(Math.sign(this.selAccum));
-        this.selAccum = 0;
-        audio.click();
-      }
-      if (input.wheel) {
-        phone.moveSelection(input.wheel);
-        audio.click();
-      }
-      if (input.pressed.has('ArrowDown')) phone.moveSelection(1);
-      if (input.pressed.has('ArrowUp')) phone.moveSelection(-1);
-      for (const [k, i] of [
-        ['Digit1', 0],
-        ['Digit2', 1],
-        ['Digit3', 2],
-        ['Numpad1', 0],
-        ['Numpad2', 1],
-        ['Numpad3', 2],
-      ] as const)
-        if (input.pressed.has(k)) phone.setHover(i);
-      const send = input.clicked || input.pressed.has('Enter') || input.pressed.has('Space') || input.pressed.has('NumpadEnter');
-      const digit = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].some((k) => input.pressed.has(k));
-      if ((send || digit) && phone.hover >= 0) scene1.onChoose(phone.hover);
-      hint.value = 'Elegí con el mouse · Click para enviar';
+    if (usingPhone) {
+      this.phoneControls();
       input.endFrame();
       return;
     }
-    this.selAccum = 0;
 
     // interacción: rayo desde el centro de la pantalla
     this.raycaster.setFromCamera(this.center, this.camera);
@@ -283,23 +288,64 @@ export class Game {
       true,
     );
     let text = '';
-    let hovered: Interactable | null = null;
     const hit = hits[0];
-    if (hit) {
-      const it = hit.object.userData.interactable as Interactable | undefined;
-      if (it) {
-        hovered = it;
-        const h = it.hint(hit);
-        if (h) {
-          text = h;
-          if (input.clicked) it.click(hit);
-        }
+    const it = hit?.object.userData.interactable as Interactable | undefined;
+    if (hit && it) {
+      const h = it.hint(hit);
+      if (h) {
+        text = h;
+        if (input.clicked) it.click(hit);
       }
     }
-    for (const it of this.interactables) it.hover?.(it === hovered ? hit : null);
-    if (phone.state === 'hand' && !text) text = 'Click derecho: guardar celular';
+    if (!text && phone.notification && phone.state === 'rest') text = '';
     hint.value = text;
-
     input.endFrame();
+  }
+
+  private autoLog = '';
+  private autoFrames = 0;
+  private autoPlay() {
+    const { phone, story, car, input } = this;
+    const st = `${story.state}|loops:${(story as any).loops}|s:${Math.round(car.s / 10) * 10}|gps:${this.gps.mode}|signal:${phone.signal}|done:${(story as any).dialogueDone}|len:${Math.round(this.path.length)}`;
+    this.autoFrames++;
+    if (this.autoFrames % 600 === 0) console.log('[auto] frame', this.autoFrames, 't', this.time.toFixed(1));
+    if (st !== this.autoLog) console.log('[auto]', (this.autoLog = st));
+    if (story.state === 'chat') {
+      if (phone.state === 'rest' && phone.notification) phone.pickUp();
+      const c = phone.chats.grupo;
+      if (phone.isViewing('grupo') && c.options) phone.pressOption(0);
+      return;
+    }
+    if (phone.inHand && phone.state === 'hand') phone.putDown();
+    const loops = (story as any).loops as number;
+    const wantStop = loops >= 1 && story.state === 'drive' && car.s > 120 && car.s < HITCH_S;
+    if (story.state === 'red' && car.s < this.path.stopS - 0.1) input.keys.add('KeyW');
+    else if (story.state === 'red') input.keys.delete('KeyW');
+    else if (wantStop || story.state === 'boarding') input.keys.delete('KeyW');
+    else if (story.state === 'drive' || story.state === 'passenger') input.keys.add('KeyW');
+  }
+
+  /** el mouse mueve el dedo sobre la pantalla del celular */
+  private phoneControls() {
+    const { phone, input, audio } = this;
+    if (input.rightClicked) {
+      phone.putDown();
+      hint.value = '';
+      return;
+    }
+    if (phone.state !== 'hand') return;
+    phone.moveCursor(input.mouseDX * FINGER, input.mouseDY * FINGER);
+    if (input.clicked && phone.tap()) audio.click();
+    if (input.pressed.has('Backspace') && phone.back()) audio.click();
+    for (const [k, i] of [
+      ['Digit1', 0],
+      ['Digit2', 1],
+      ['Digit3', 2],
+      ['Numpad1', 0],
+      ['Numpad2', 1],
+      ['Numpad3', 2],
+    ] as const)
+      if (input.pressed.has(k)) phone.pressOption(i);
+    hint.value = 'Click: tocar · Backspace: atrás · Click derecho: guardar';
   }
 }

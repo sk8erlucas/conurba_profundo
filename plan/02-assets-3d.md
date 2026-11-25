@@ -84,3 +84,37 @@ Esto cambia cómo elegimos assets:
 
 - **Marcas y logos reales** (Coca-Cola, YPF, líneas de colectivo reales, nombres de políticos en las pintadas): cambiarlos por inventados. Más seguro y más gracioso ("Kiosco El Turco 24hs").
 - **Age of Empires** es una marca registrada: mencionarlo en el chat del grupo está bien, pero no usar su logo, arte ni música en el juego.
+
+## Tripo AI (plan gratis: 200 créditos/mes)
+
+Para los modelos que no existen gratis. **Los créditos no se acumulan: planificar qué generar cada mes.**
+
+### Reglas
+- [ ] **Una prueba barata primero** (generación base sin texturas HD) y recién después la versión final.
+- [ ] No gastar créditos en correcciones chicas: eso se arregla en Blender (escala, orientación, limpiar).
+- [ ] Bajar siempre en **GLB** y pasar por `gltf-transform optimize`.
+- [ ] Registrar cada modelo en `CREDITS.md` y revisar los términos de uso del plan gratis (licencia de uso de lo generado).
+
+### Prioridad (en este orden)
+1. [ ] **El tipo que hace dedo**: parado, brazo estirado con el pulgar arriba, buzo con capucha, jean gastado. Y una versión **sentada** para el acompañante.
+2. [ ] **Interior del auto viejo**: tablero de un sedán de los 80 (volante, tablero analógico, espejo retrovisor).
+3. [ ] **Auto exterior** genérico de los 80 sin logos (para autos abandonados en la calle).
+4. [ ] **Props del barrio**: tanque de agua negro, garrafa, carrito cartonero, kiosco con reja.
+
+### Prompt base (mantener igual en todos para que parezcan del mismo juego)
+```
+[objeto], realistic, worn and dirty, Argentine working-class suburb, 1980s-2000s,
+night lighting neutral, PBR textures, game-ready, low-to-mid poly, no logos, no text
+```
+Ejemplo:
+```
+a man standing on the roadside hitchhiking with his right thumb up, dark hoodie with hood up,
+worn jeans, sneakers, face in shadow, realistic, worn and dirty, Argentine working-class
+suburb, PBR textures, game-ready, low-to-mid poly, no logos, no text
+```
+
+### Post-proceso
+- [ ] Escala: 1 unidad = 1 metro (persona ≈ 1,75 m).
+- [ ] Pivot en los pies, mirando a +Z.
+- [ ] Texturas a 1024 px (2048 solo para el interior del auto).
+- [ ] Para el tipo: separar la cabeza como hueso u objeto aparte (el juego la gira para que te siga con la mirada).

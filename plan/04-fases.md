@@ -60,6 +60,22 @@ Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la an
 
 ---
 
+## Fase 2b: Correcciones del primer playtest + Escena 2
+- [x] Celular: bloquea el manejo y fija la vista; cursor/dedo visible; navegación con atrás
+- [x] Celular: pantallas de inicio, chats, fotos, ajustes (linterna)
+- [x] Chat natural (sin glitch al enviar) y conversación inicial más larga y más turbia
+- [x] Micro-glitches sutiles; sin señal por tramos
+- [x] Gastón → Gasoil; chiste de China una sola vez
+- [x] GPS: distancia + tiempo restante; falla; "NUNCA"
+- [x] Espejo retrovisor real (segunda cámara)
+- [x] Escena 2: tipo haciendo dedo, bucle, se sube al auto, diálogos
+- [x] Sistema de voces listo para ElevenLabs (`src/game/lines.ts` + `public/voices/`)
+- [ ] Generar las voces en ElevenLabs (ver [05-voces-elevenlabs.md](05-voces-elevenlabs.md))
+- [ ] Generar el tipo y el interior del auto en Tripo (ver [02-assets-3d.md](02-assets-3d.md))
+- [ ] Playtest de las escenas 1 y 2
+
+---
+
 ## Fase 3 — Arte de la escena 1
 **Meta:** la esquina del conurbano se ve real.
 

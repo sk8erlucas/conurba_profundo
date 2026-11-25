@@ -1,0 +1,53 @@
+/**
+ * Todas las líneas HABLADAS del juego (subtítulos + voz).
+ * Es el guion cerrado para generar las voces en ElevenLabs:
+ * cada `id` se busca como `public/voices/<id>.mp3`. Si no está, solo se muestra el subtítulo.
+ * La `emotion` es la acotación para la generación (ver plan/05-voces-elevenlabs.md).
+ */
+export type Speaker = 'Diego' | 'Tipo' | 'GPS';
+
+export interface Line {
+  speaker: Speaker;
+  text: string;
+  emotion: string;
+}
+
+export const LINES = {
+  // --- Escena 1: semáforo ---
+  diego_rojo_1: { speaker: 'Diego', text: 'Está en rojo…', emotion: '[cansado, para sí mismo]' },
+  diego_rojo_2: { speaker: 'Diego', text: 'Dale, cambiá…', emotion: '[impaciente, en voz baja]' },
+  diego_rojo_3: { speaker: 'Diego', text: 'No pasa nadie y yo acá como un boludo esperando.', emotion: '[fastidiado, medio riéndose]' },
+  diego_rojo_4: { speaker: 'Diego', text: 'Está en rojo.', emotion: '[seco]' },
+  diego_raro: { speaker: 'Diego', text: '…¿Qué fue eso?', emotion: '[susurro, asustado]' },
+  diego_vibra: { speaker: 'Diego', text: '¿Quién jode a esta hora?', emotion: '[resoplando]' },
+  diego_gasoil: { speaker: 'Diego', text: '¿Solo? Obvio que estoy solo…', emotion: '[en voz baja, mirando para atrás]' },
+  diego_verde: { speaker: 'Diego', text: 'Verde. Por fin.', emotion: '[alivio cansado]' },
+
+  // --- Escena 2: el tipo haciendo dedo ---
+  diego_sin_senal: { speaker: 'Diego', text: 'Uh, me quedé sin señal. Justo acá.', emotion: '[molesto]' },
+  diego_espejo: { speaker: 'Diego', text: '¿Ese estaba ahí recién?', emotion: '[en voz baja, inquieto]' },
+  diego_loop_1: { speaker: 'Diego', text: '¿Qué…? Ya pasé por acá.', emotion: '[confundido, respiración agitada]' },
+  diego_loop_2: { speaker: 'Diego', text: 'Otra vez él.', emotion: '[asustado, seco]' },
+  diego_loop_3: { speaker: 'Diego', text: '¿Y si paro…?', emotion: '[susurro, con miedo]' },
+  gps_detengase: { speaker: 'GPS', text: 'Deténgase.', emotion: '[voz de sistema, plana]' },
+
+  tipo_01: { speaker: 'Tipo', text: 'Gracias, maestro. Hace rato que estaba ahí.', emotion: '[tranquilo, amable de más]' },
+  diego_01: { speaker: 'Diego', text: '¿Hasta dónde vas?', emotion: '[nervioso, tratando de sonar normal]' },
+  tipo_02: { speaker: 'Tipo', text: 'Hasta donde vayas vos.', emotion: '[sonriendo, en voz baja]' },
+  gps_nunca: { speaker: 'GPS', text: 'Ruta recalculada. Tiempo restante: nunca.', emotion: '[voz de sistema, plana]' },
+  tipo_03: { speaker: 'Tipo', text: 'No le hagas caso a esa. No sabe nada.', emotion: '[despectivo, tranquilo]' },
+  tipo_04: { speaker: 'Tipo', text: '¿Vas al country? Linda zona. De ahí no sale nadie.', emotion: '[conversador, inquietante]' },
+  diego_02: { speaker: 'Diego', text: 'Voy a jugar al Age con unos amigos.', emotion: '[incómodo]' },
+  tipo_05: { speaker: 'Tipo', text: 'Ah, el Age. Yo jugaba. Me quedé clavado en mil doscientos de Elo… años.', emotion: '[nostálgico, lento]' },
+  tipo_06: {
+    speaker: 'Tipo',
+    text: 'Esto es igual, ¿viste? Das vueltas y vueltas y siempre volvés al mismo lugar.',
+    emotion: '[en voz baja, inquietante]',
+  },
+  diego_03: { speaker: 'Diego', text: '…', emotion: '[respiración contenida]' },
+  tipo_07: { speaker: 'Tipo', text: 'Dale, que tus amigos te están esperando.', emotion: '[amable]' },
+  tipo_08: { speaker: 'Tipo', text: 'Nos están esperando.', emotion: '[susurro, muy cerca]' },
+  tipo_mira: { speaker: 'Tipo', text: 'Mirá la calle, maestro.', emotion: '[sin girarse, frío]' },
+} satisfies Record<string, Line>;
+
+export type LineId = keyof typeof LINES;

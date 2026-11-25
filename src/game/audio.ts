@@ -366,6 +366,85 @@ export class AudioSys {
     s.stop(t + 2);
   }
 
+  /** puerta del auto: abrir (chirrido + golpe) o cerrar (portazo) */
+  door(close = false) {
+    const c = this.ctx;
+    const t = c.currentTime;
+    if (!close) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(380, t);
+      o.frequency.linearRampToValueAtTime(260, t + 0.5);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 900;
+      bp.Q.value = 8;
+      const g = c.createGain();
+      this.env(g, t, 0.05, 0.1, 0.45);
+      o.connect(bp).connect(g).connect(this.master);
+      o.start(t);
+      o.stop(t + 0.6);
+    }
+    const s = this.src(this.white);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = close ? 260 : 600;
+    const g = c.createGain();
+    this.env(g, t + (close ? 0 : 0.05), close ? 0.9 : 0.25, 0.004, close ? 0.25 : 0.12);
+    s.connect(lp).connect(g).connect(this.master);
+    s.start(t);
+    s.stop(t + 0.4);
+    if (close) this.thump();
+  }
+
+  /** susto suave (algo en el espejo) */
+  lowSting() {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09, t + 0.8);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 3.5);
+    for (const f of [55, 58.3, 82.4]) {
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      o.connect(g);
+      o.start(t);
+      o.stop(t + 3.6);
+    }
+    g.connect(this.master);
+    g.connect(this.reverbIn);
+  }
+
+  // ---------- voces (ElevenLabs): public/voices/<id>.mp3 ----------
+  private voiceCache = new Map<string, AudioBuffer | null>();
+
+  /** reproduce la voz si existe el archivo. Devuelve la duración (0 si no hay audio). */
+  async voice(id: string, pan = 0): Promise<number> {
+    if (!this.started) return 0;
+    let buf = this.voiceCache.get(id);
+    if (buf === undefined) {
+      try {
+        const r = await fetch(`${import.meta.env.BASE_URL}voices/${id}.mp3`);
+        const type = r.headers.get('content-type') ?? '';
+        if (!r.ok || type.includes('html')) throw new Error('sin audio');
+        buf = await this.ctx.decodeAudioData(await r.arrayBuffer());
+      } catch {
+        buf = null;
+      }
+      this.voiceCache.set(id, buf);
+    }
+    if (!buf) return 0;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = pan;
+    src.connect(p).connect(this.master);
+    src.start();
+    return buf.duration;
+  }
+
   // ---------- radio: cumbia lejana con estática ----------
   toggleRadio() {
     this.radioOn ? this.stopRadio() : this.startRadio();

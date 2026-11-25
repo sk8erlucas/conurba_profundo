@@ -20,12 +20,20 @@ export class Car {
   lookPitch = -0.05;
   headlightsOn = true;
   throttle = 0;
+  /** velocidad máxima (m/s); con el acompañante se maneja más despacio */
+  maxSpeed = 9;
 
   phoneRest = new THREE.Object3D();
   screen: THREE.Mesh;
   headlightKnob: THREE.Mesh;
   radioKnob: THREE.Mesh;
   hornHub: THREE.Mesh;
+  /** lugar donde se sienta el acompañante */
+  passengerSeat = new THREE.Object3D();
+  /** espejo retrovisor: una segunda cámara mirando para atrás */
+  mirrorCam: THREE.PerspectiveCamera;
+  private mirrorRT: THREE.WebGLRenderTarget;
+  private mirrorMesh: THREE.Mesh;
 
   private wheel = new THREE.Group();
   private needle: THREE.Mesh;
@@ -35,6 +43,7 @@ export class Car {
   private steer = 0;
   private prevYaw = 0;
   private bumpT = 0;
+  private tail: THREE.PointLight;
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -93,7 +102,20 @@ export class Car {
     // palanca de cambios
     add(new THREE.CylinderGeometry(0.012, 0.012, 0.2), plastic, 0.42, 0.77, -0.02);
     add(new THREE.SphereGeometry(0.03, 10, 8), plastic2, 0.42, 0.88, -0.02);
-    // espejo retrovisor
+    // espejo retrovisor (de verdad: renderiza lo que hay detrás)
+    this.mirrorRT = new THREE.WebGLRenderTarget(512, 136);
+    this.mirrorCam = new THREE.PerspectiveCamera(20, 0.22 / 0.058, 0.4, 220);
+    this.mirrorCam.rotation.order = 'YXZ';
+    this.mirrorCam.position.set(0.42, 1.36, -0.45);
+    this.mirrorCam.rotation.set(-0.075, Math.PI - 0.05, 0);
+    this.mirrorCam.layers.enable(1); // la capa 1 solo se ve en el espejo
+    this.group.add(this.mirrorCam);
+    const mtex = this.mirrorRT.texture;
+    mtex.repeat.x = -1; // espejado
+    mtex.offset.x = 1;
+    this.mirrorMesh = add(new THREE.PlaneGeometry(0.22, 0.058), new THREE.MeshBasicMaterial({ map: mtex, color: new THREE.Color(1.7, 1.7, 1.7) }), 0.42, 1.4, -0.567, 0.15);
+    this.passengerSeat.position.set(0.88, 0, 0.12);
+    this.group.add(this.passengerSeat);
     add(new THREE.BoxGeometry(0.24, 0.07, 0.02), std({ color: 0x0a0a0a, roughness: 0.1, metalness: 0.9 }), 0.42, 1.4, -0.58, 0.15);
     add(new THREE.CylinderGeometry(0.008, 0.008, 0.1), plastic, 0.42, 1.47, -0.6);
     // rosario colgando del espejo (detalle de auto de barrio)
@@ -203,6 +225,15 @@ export class Car {
     this.lights[0].shadow.camera.far = 60;
     this.lights[0].shadow.bias = -0.0005;
 
+    // luces traseras: iluminan de rojo lo que queda atrás (se ve en el espejo)
+    this.tail = new THREE.PointLight(0xff1808, 3, 14, 1.5);
+    this.tail.position.set(0.4, 0.8, 2.5);
+    this.group.add(this.tail);
+    // resplandor de la pantalla del GPS sobre el interior (y sobre el acompañante)
+    const screenGlow = new THREE.PointLight(0x8fb8ff, 0.35, 1.8, 2);
+    screenGlow.position.set(0.45, 0.98, -0.45);
+    this.group.add(screenGlow);
+
     // luz tenue del tablero
     const dash = new THREE.PointLight(0x60d0a0, 0.06, 1.3, 2);
     dash.position.set(0.15, 1.0, -0.55);
@@ -210,6 +241,17 @@ export class Car {
 
     this.place(0);
   }
+
+  renderMirror(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+    this.mirrorMesh.visible = false;
+    renderer.setRenderTarget(this.mirrorRT);
+    renderer.render(scene, this.mirrorCam);
+    renderer.setRenderTarget(null);
+    this.mirrorMesh.visible = true;
+  }
+
+  /** sacudón (portazo, susto) */
+  shake = 0;
 
   setScreenTexture(tex: THREE.Texture) {
     const m = this.screen.material as THREE.MeshBasicMaterial;
@@ -225,15 +267,15 @@ export class Car {
   }
 
   /** devuelve true si en este frame el auto dio el "tironcito" contra el semáforo */
-  update(dt: number, input: Input, blocked: boolean, allowLook = true): boolean {
+  update(dt: number, input: Input, blocked: boolean, allowLook = true, drive = true): boolean {
     // mirar con el mouse
     if (allowLook) {
       this.lookYaw = clamp(this.lookYaw - input.mouseDX * 0.0022, -1.9, 1.9);
       this.lookPitch = clamp(this.lookPitch - input.mouseDY * 0.0022, -1.25, 1.0);
     }
 
-    const w = input.forward();
-    const back = input.back();
+    const w = drive && input.forward();
+    const back = drive && input.back();
     this.throttle += ((w ? 1 : 0) - this.throttle) * Math.min(1, dt * 6);
     let acc: number;
     if (w) acc = this.speed < 0 ? 8 : 3.0;
@@ -245,7 +287,7 @@ export class Car {
         acc = 0;
       }
     }
-    this.speed = clamp(this.speed + acc * dt, -3, 9);
+    this.speed = clamp(this.speed + acc * dt, -3, this.maxSpeed);
     let ns = this.s + this.speed * dt;
     let lurched = false;
     const stop = this.path.stopS;
@@ -253,7 +295,7 @@ export class Car {
       ns = stop;
       this.speed = 0;
     }
-    if (blocked && this.s >= stop - 0.08 && this.s <= stop + 0.5 && input.forwardPressed()) {
+    if (blocked && this.s >= stop - 0.08 && this.s <= stop + 0.5 && drive && input.forwardPressed()) {
       this.lurchV = 1.5;
       lurched = true;
     }
@@ -266,6 +308,8 @@ export class Car {
       this.speed = 0;
     }
     this.s = ns;
+    // frenando o parado: las luces de freno se encienden fuerte
+    this.tail.intensity = back || Math.abs(this.speed) < 0.1 ? 9 : 3;
 
     // resorte del tironcito
     this.lurchV += (-70 * this.lurchX - 9 * this.lurchV) * dt;
@@ -304,6 +348,8 @@ export class Car {
     this.wheel.rotateZ(this.steer);
 
     this.needle.rotation.z = 2.3 - (Math.abs(this.speed) / 10) * 2.6;
-    this.head.rotation.set(this.lookPitch - this.lurchX * 0.25, this.lookYaw, 0);
+    this.shake = Math.max(0, this.shake - dt * 2.5);
+    const sh = this.shake * this.shake * 0.02;
+    this.head.rotation.set(this.lookPitch - this.lurchX * 0.25 + (Math.random() - 0.5) * sh, this.lookYaw + (Math.random() - 0.5) * sh, 0);
   }
 }

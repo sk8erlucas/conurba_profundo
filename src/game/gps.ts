@@ -26,6 +26,11 @@ export class GPS {
   private pendingFollow = 0;
   private startClock = 23 * 60 + 12;
   private elapsed = 0;
+  /** normal · roto (estática / en blanco) · destino NUNCA */
+  mode: 'normal' | 'broken' | 'never' = 'normal';
+  private modeT = 0;
+  /** voz desactivada (por ejemplo cuando está roto) */
+  muted = false;
   /** posición que "cree" el GPS (para debug) */
   gpsS = 0;
 
@@ -58,6 +63,7 @@ export class GPS {
   }
 
   speak(text: string, interrupt = false) {
+    if (this.muted) return;
     this.lastLine = text;
     if (!('speechSynthesis' in window)) return;
     if (interrupt) speechSynthesis.cancel();
@@ -76,6 +82,22 @@ export class GPS {
     this.speak(`Ruta calculada. Siga por ${this.path.streetAt(0)}.`, true);
   }
 
+  /** forzar un recálculo (el GPS "vuelve para atrás") */
+  recalc() {
+    this.lag = 10 + Math.random() * 8;
+    this.recalcBanner = 2.6;
+    this.recalcIn = 9 + Math.random() * 9;
+    this.speak('Recalculando.', true);
+    this.pendingFollow = 2.4;
+  }
+
+  setMode(m: 'normal' | 'broken' | 'never') {
+    this.mode = m;
+    this.modeT = 0;
+    this.muted = m === 'broken';
+    if (m === 'broken') window.speechSynthesis?.cancel();
+  }
+
   repeat() {
     if (this.lastLine) this.speak(this.lastLine, true);
     else this.speak(`Siga por ${this.path.streetAt(this.gpsS)}.`, true);
@@ -87,7 +109,8 @@ export class GPS {
     this.lag = Math.max(1.5, this.lag - dt * 0.6);
     this.gpsS = Math.max(0, s - this.lag);
 
-    if (this.enabled) {
+    this.modeT += dt;
+    if (this.enabled && this.mode === 'normal') {
       if (Math.abs(speed) > 1) this.recalcIn -= dt;
       if (this.recalcIn <= 0) {
         this.recalcIn = 9 + Math.random() * 9;
@@ -127,6 +150,7 @@ export class GPS {
 
   private draw(yaw: number) {
     const g = this.g;
+    if (this.mode === 'broken') return this.drawBroken();
     const sg = this.gpsS;
     const me = this.path.pointAt(sg);
     // orientación: la del camino donde el GPS cree que estás (no la real)
@@ -233,26 +257,70 @@ export class GPS {
         g.fillText(`Siga por ${this.path.streetAt(sg)}`, 96, 54);
       }
     }
-    // barra inferior
+    // barra inferior: hora · cuánto falta · llegada
     g.fillStyle = 'rgba(8,12,16,0.92)';
     g.fillRect(0, H - 56, W, 56);
-    g.fillStyle = '#c9d1d9';
     g.font = `400 24px ${FONT}`;
+    g.fillStyle = '#c9d1d9';
     g.textAlign = 'left';
-    const remain = Math.max(0, this.path.length - sg);
-    const etaMin = Math.ceil(remain / 1000 / 0.6) + 18;
-    const etaM = this.startClock + this.elapsed / 60 + etaMin;
-    const eta = `${String(Math.floor(etaM / 60) % 24).padStart(2, '0')}:${String(Math.floor(etaM % 60)).padStart(2, '0')}`;
     g.fillText(this.clock, 20, H - 20);
-    g.textAlign = 'center';
-    g.fillText(`Llegada ${eta}`, W / 2, H - 20);
-    g.textAlign = 'right';
-    g.fillText(`${((remain + 11800) / 1000).toFixed(1).replace('.', ',')} km`, W - 20, H - 20);
+    const remainKm = (Math.max(0, this.path.length - sg) + 11800) / 1000;
+    const mins = Math.ceil(remainKm * 2.1);
+    if (this.mode === 'never') {
+      const blink = Math.floor(performance.now() / 700) % 2 === 0;
+      g.fillStyle = blink ? '#ff4d4d' : '#a33';
+      g.font = `700 26px ${FONT}`;
+      g.textAlign = 'center';
+      g.fillText('Tiempo restante: NUNCA', W / 2 + 30, H - 20);
+    } else {
+      const etaM = this.startClock + this.elapsed / 60 + mins;
+      const eta = `${String(Math.floor(etaM / 60) % 24).padStart(2, '0')}:${String(Math.floor(etaM % 60)).padStart(2, '0')}`;
+      g.textAlign = 'center';
+      g.font = `600 25px ${FONT}`;
+      g.fillStyle = '#e6edf3';
+      g.fillText(`Faltan ${remainKm.toFixed(1).replace('.', ',')} km · ${mins} min`, W / 2 + 10, H - 20);
+      g.textAlign = 'right';
+      g.font = `400 22px ${FONT}`;
+      g.fillStyle = '#8b949e';
+      g.fillText(`Llegada ${eta}`, W - 20, H - 20);
+    }
     g.fillStyle = '#6e7681';
     g.font = `400 18px ${FONT}`;
     g.textAlign = 'right';
     g.fillText(`→ ${DESTINATION}`, W - 16, 110);
+    if (this.mode === 'never' && this.modeT < 1.2) this.noise(1 - this.modeT / 1.2);
 
+    this.texture.needsUpdate = true;
+  }
+
+  private noise(k: number) {
+    const g = this.g;
+    for (let i = 0; i < 1500 * k; i++) {
+      const v = Math.floor(Math.random() * 255);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(Math.random() * W, Math.random() * H, 3, 3);
+    }
+    for (let i = 0; i < 8 * k; i++) {
+      const y = Math.random() * H;
+      g.drawImage(this.canvas, 0, y, W, 20, (Math.random() - 0.5) * 120 * k, y, W, 20);
+    }
+  }
+
+  /** GPS roto: primero estática, después pantalla vacía buscando señal */
+  private drawBroken() {
+    const g = this.g;
+    g.fillStyle = '#05070a';
+    g.fillRect(0, 0, W, H);
+    if (this.modeT < 1.8) this.noise(1);
+    else {
+      g.fillStyle = '#30363d';
+      g.font = `400 28px ${FONT}`;
+      g.textAlign = 'center';
+      if (Math.floor(performance.now() / 900) % 2 === 0) g.fillText('Buscando señal GPS…', W / 2, H / 2);
+      g.font = `400 20px ${FONT}`;
+      g.fillText('— km · — min', W / 2, H / 2 + 40);
+      if (Math.random() < 0.04) this.noise(0.4);
+    }
     this.texture.needsUpdate = true;
   }
 

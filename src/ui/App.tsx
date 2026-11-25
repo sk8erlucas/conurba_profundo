@@ -1,4 +1,4 @@
-import { screen, hint, subtitle, fade } from './store';
+import { screen, hint, subtitle, fade, aiming } from './store';
 
 interface Props {
   onStart: () => void;
@@ -12,11 +12,16 @@ export function App({ onStart, onResume }: Props) {
       <div class="fade" style={{ opacity: s === 'title' ? 0.35 : fade.value }} />
       {s === 'playing' && (
         <>
-          <div class={`crosshair ${hint.value ? 'active' : ''}`} />
+          {aiming.value && <div class={`crosshair ${hint.value ? 'active' : ''}`} />}
           {hint.value && <div class="hint">{hint.value}</div>}
         </>
       )}
-      {subtitle.value && s !== 'title' && <div class="subtitle">{subtitle.value}</div>}
+      {subtitle.value && s !== 'title' && (
+        <div class={`subtitle ${subtitle.value.speaker ? 'sp-' + subtitle.value.speaker.toLowerCase() : ''}`}>
+          {subtitle.value.speaker && <b class="speaker">{subtitle.value.speaker}: </b>}
+          {subtitle.value.text}
+        </div>
+      )}
 
       {s === 'title' && (
         <div class="overlay title">
@@ -35,7 +40,7 @@ export function App({ onStart, onResume }: Props) {
           <p class="controls">
             <b>W</b> avanzar · <b>S</b> retroceder · <b>Mouse</b> mirar · <b>Click</b> usar · <b>Click derecho</b> guardar celular · <b>Esc</b> pausa
             <br />
-            Con el celular: <b>mové el mouse</b>, <b>rueda</b> o <b>1-2-3</b> para elegir · <b>Click</b> o <b>Enter</b> para enviar
+            Con el celular: el <b>mouse</b> mueve el dedo · <b>Click</b> toca · <b>Backspace</b> atrás · <b>1-2-3</b> respuestas rápidas
           </p>
         </div>
       )}

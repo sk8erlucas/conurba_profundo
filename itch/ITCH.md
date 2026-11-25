@@ -76,11 +76,11 @@ Y el semáforo está en rojo.
 | **W / S** | Avanzar / retroceder (el auto dobla solo) |
 | **Mouse** | Mirar |
 | **Click** | Usar: celular, pantalla del GPS, luces, radio, bocina |
-| **Con el celular en la mano** | Mové el mouse, la rueda o 1-2-3 para elegir; **Click** o **Enter** para enviar |
+| **Con el celular en la mano** | El mouse mueve el dedo · **Click** toca · **Backspace** atrás · **1-2-3** respuestas rápidas |
 | **Click derecho** | Guardar el celular |
 | **Esc** | Pausa |
 
-**Estado:** prototipo, escena 1 de varias. Todo el arte y el sonido se generan con código.
+**Estado:** prototipo, escenas 1 y 2 de varias. Todo el arte y el sonido se generan con código.
 
 ⚠️ *Contiene sonidos fuertes, luces que parpadean y sustos.*
 

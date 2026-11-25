@@ -47,3 +47,8 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
   0%, 92%, 94%, 97%, 100% { opacity: 1; }
   93%, 96% { opacity: 0.4; }
 }
+
+.subtitle .speaker { font-style: normal; font-weight: 600; opacity: 0.75; margin-right: 4px; }
+.subtitle.sp-tipo { color: #f3d9b0; }
+.subtitle.sp-tipo .speaker { color: #ffb070; }
+.subtitle.sp-gps { color: #9fc8ff; font-style: normal; }

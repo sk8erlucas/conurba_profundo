@@ -11,6 +11,7 @@
 | [02-assets-3d.md](02-assets-3d.md) | Dónde conseguir modelos 3D, texturas, sonidos y licencias |
 | [03-guion-y-escenas.md](03-guion-y-escenas.md) | Trama, escenas y la escena inicial del semáforo en detalle |
 | [04-fases.md](04-fases.md) | Plan de desarrollo por fases con checklists |
+| [05-voces-elevenlabs.md](05-voces-elevenlabs.md) | Casting, requisitos y pasos para las voces |
 
 Para correr el juego: ver el [README](../README.md) de la raíz.
 
@@ -23,7 +24,10 @@ Para correr el juego: ver el [README](../README.md) de la raíz.
 - [x] Fase 0: proyecto andando (Vite + Three.js + Preact)
 - [x] Fase 1: escena del semáforo jugable (arte procedural)
 - [~] Fase 2: atmósfera (gran parte hecha)
-- [ ] **Playtest de la escena 1** ← siguiente paso
+- [x] Correcciones del primer playtest incorporadas (Fase 2b)
+- [x] Escena 2: el tipo haciendo dedo y el bucle
+- [ ] **Playtest de las escenas 1 y 2** ← siguiente paso
+- [ ] Voces (ElevenLabs) y modelos (Tripo)
 - [ ] Fase 3: assets reales (Blender + Sketchfab + fotos)
 
 ## Convenciones del plan

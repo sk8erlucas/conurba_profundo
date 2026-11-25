@@ -71,7 +71,7 @@ Respondé acá mismo (marcá la opción o escribí al lado). ⭐ = mi recomendac
 Escribí las que quieras que aparezcan: ____
 
 ### D-12 · El mensaje cambiado por la estática
-- [x] **Inquietante sutil**: ej. "no llego", "hay alguien en la esquina"
+- [x] ~~El celular cambia el mensaje~~ → **corregido:** el mensaje se manda limpio, como un chat normal. Lo raro viene por micro-glitches, señal que se corta y lo que escriben los otros
 - [ ] ¿Cambia según lo que elegiste?
 - [x] Responden normal ("jajaja dale"), como si nada
 
@@ -92,12 +92,12 @@ Son amigos reales con el nombre cambiado un poco. Patrón: **el profe → the_te
 | Lucho | the_fighter (luchar → fight) | **Luchex** | ✅ Luchex |
 | Santi | the_saint | **santi_ago** | ✅ santi_ago |
 | Pablo | the_apostle (San Pablo) | **Paul_ok** | ✅ Paul_ok |
-| Gastón | the_spender (gastar → spend) | **加斯顿** (Gastón en chino) | ✅ 加斯顿 |
+| Gastón | the_spender (gastar → spend) | 加斯顿 (descartado) | ✅ **Gasoil** (corrección: nunca en chino) |
 | Grippo | the_flu (gripe → flu) | **Gripal** | ✅ Gripal |
 
 - [x] Apodos: variantes criollas (se pueden ajustar)
 - [x] **Gastón está en China y escribe en chino**. Ideas:
-  - [x] Sus mensajes llegan en chino y nadie le da bola ("traducí gastón")
+  - [x] Escribe en chino **una sola vez** y Gripal le dice "tanto tiempo en China te cambió las letras otra vez" (nada de "traducí gastón")
   - [x] Es el único que **nota que algo anda mal**, pero lo dice en chino y Diego no lo entiende (si el jugador lo traduce después, da escalofríos)
   - [ ] Por la diferencia horaria allá es de día: "acá son las 11 de la mañana, ¿por qué está tan oscuro todo?"
 - [ ] Antes de publicar: que los amigos estén de acuerdo con aparecer
@@ -133,3 +133,24 @@ Son amigos reales con el nombre cambiado un poco. Patrón: **el profe → the_te
 
 ### D-22 · Fecha objetivo
 ____
+
+### D-25 · Celular (correcciones)
+- [x] Al agarrar el celular se bloquea el manejo y la vista queda fija
+- [x] Cursor visible (dedo) que se mueve con el mouse sobre la pantalla
+- [x] Pantallas navegables con botón atrás: inicio, chats, fotos, ajustes (con linterna)
+- [x] Micro-glitches sutiles cada tanto
+- [x] Pérdida de señal por tramos ("Sin servicio", mensajes en espera)
+
+### D-26 · Retrovisor y bucle
+- [x] Tipo haciendo dedo que aparece primero **solo en el espejo**
+- [x] Bucle: volvés al mismo tramo hasta que frenás y se sube
+- [x] Diálogos aterradores con referencias al Age ("1200 de Elo")
+
+### D-27 · GPS (correcciones)
+- [x] Muestra distancia y tiempo restante
+- [x] En un punto se rompe (estática / en blanco)
+- [x] Más adelante: tiempo restante **NUNCA**
+
+### D-28 · Voces y modelos
+- [x] Voces con **ElevenLabs** → ver [05-voces-elevenlabs.md](05-voces-elevenlabs.md)
+- [x] Modelos con **Tripo** (200 créditos/mes) → ver [02-assets-3d.md](02-assets-3d.md#tripo-ai-plan-gratis-200-créditosmes)
