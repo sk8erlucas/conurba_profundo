@@ -47,7 +47,10 @@ export class Post {
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
     const size = renderer.getSize(new THREE.Vector2());
-    this.composer = new EffectComposer(renderer);
+    const pr = renderer.getPixelRatio();
+    // MSAA en el render target: con post-proceso, el antialias del canvas no sirve
+    const rt = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
     this.composer.addPass(new UnrealBloomPass(size, 0.55, 0.5, 0.82));
     this.composer.addPass(new OutputPass());
@@ -57,6 +60,10 @@ export class Post {
 
   setSize(w: number, h: number) {
     this.composer.setSize(w, h);
+  }
+
+  setPixelRatio(pr: number) {
+    this.composer.setPixelRatio(pr);
   }
 
   render(time: number) {

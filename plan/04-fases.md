@@ -89,6 +89,22 @@ Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la an
 - [ ] Sacar los logos de la marca de las texturas del auto (volante, parrilla)
 - [ ] Generar el resto de las voces
 
+## Fase 2e: Correcciones del 3º playtest + optimización
+- [x] El celular **suena** (dos tonos) cuando llega un mensaje y no lo estás mirando
+- [x] Si lo dejás antes del verde, **vuelve a sonar y vibrar cada tanto** y te dice dónde está
+- [x] Al ponerse en verde, **bocinazo de un auto de atrás** (sonido 3D)
+- [x] Si no avanzás: "Apretá W para avanzar" (o "Guardá el celular y apretá W"), con bocinazos cada 6 s
+- [x] 10 voces de Diego en el juego (voz `5v6YSGBv8Rbr7ufiFR1t`), normalizadas a -16 LUFS
+- [x] Optimización sin perder calidad:
+  - celular y GPS solo se redibujan cuando cambian (antes subían texturas a la GPU 30 veces por segundo)
+  - espejo a 30 fps
+  - 15 → 11 luces en el shader (un foco delantero en vez de dos, una luz para el semáforo, 3 faroles reales)
+  - zumbido de faroles con paneo barato (HRTF solo para sonidos sueltos)
+  - resolución máxima 1,5x en pantallas retina + **resolución adaptable** si la compu no da abasto
+  - MSAA real en el post-proceso (antes el antialias no se aplicaba)
+  - en pausa dibuja a 10 fps
+- [ ] Probar en una notebook común y ajustar `MAX_PR` si hace falta (`?pr=1` para forzar)
+
 ## Fase 2d: Escena 3, la rueda (ver [03-guion-y-escenas.md](03-guion-y-escenas.md#escena-3-la-rueda-pinchada-plan))
 - [x] Responder D-29 a D-32 (una figura, lineal, un final, el baúl abre la escena 4)
 - [ ] Caminar fuera del auto + colisión simple

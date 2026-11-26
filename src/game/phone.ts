@@ -206,6 +206,7 @@ export class Phone {
   private dirty = true;
   private vibT = 0;
   private redrawT = 0;
+  private blinkT = 0;
   private photoCache: HTMLCanvasElement[] = [];
 
   constructor(
@@ -239,6 +240,7 @@ export class Phone {
     this.torch = new THREE.SpotLight(0xf4f8ff, 0, 22, 0.55, 0.6, 1.5);
     this.torch.position.set(-0.02, 0.06, -0.01);
     this.torch.target.position.set(-0.02, 0.06, -2);
+    this.torch.visible = false;
     this.group.add(this.torch, this.torch.target);
     rest.add(this.group);
 
@@ -314,6 +316,7 @@ export class Phone {
 
   moveCursor(dx: number, dy: number) {
     if (this.state !== 'hand') return;
+    if (!dx && !dy) return;
     this.cursor.x = THREE.MathUtils.clamp(this.cursor.x + dx, 10, W - 10);
     this.cursor.y = THREE.MathUtils.clamp(this.cursor.y + dy, 10, H - 10);
     this.dirty = true;
@@ -402,6 +405,16 @@ export class Phone {
     this.dirty = true;
   }
 
+  /** vuelve a vibrar (recordatorio) */
+  ring() {
+    this.screenOn = true;
+    if (this.state === 'rest') {
+      this.vibrating = true;
+      this.vibT = 0;
+    }
+    this.dirty = true;
+  }
+
   /** micro-glitch puntual pedido por la historia */
   flicker(dur = 0.15) {
     this.micro = Math.max(this.micro, dur);
@@ -463,14 +476,22 @@ export class Phone {
     if (microOn) bright *= 0.45 + Math.random() * 0.6;
     this.mat.color.setScalar(bright);
     this.glow.intensity = this.screenOn ? (this.inHand ? 0.3 : 0.08) * (microOn ? 0.5 : 1) : 0;
-    this.torch.intensity = this.flashlight ? 60 : 0;
+    this.torch.intensity = 60;
+    if (this.torch.visible !== this.flashlight) this.torch.visible = this.flashlight;
 
+    // redibujar (y subir la textura a la GPU) SOLO si cambió algo
     this.redrawT -= dt;
-    const live = this.state === 'hand' || this.glitch > 0 || microOn;
-    if ((this.dirty || live || this.anyTyping()) && this.redrawT <= 0) {
+    this.blinkT -= dt;
+    const animated = this.glitch > 0 || microOn;
+    if (this.blinkT <= 0) {
+      this.blinkT = 0.4;
+      // cosas que se mueven solas: cursor de escritura, mapa
+      if (this.state === 'hand' && (this.draft || this.view.kind === 'maps')) this.dirty = true;
+    }
+    if ((this.dirty || animated) && this.redrawT <= 0) {
       this.draw(microOn);
       this.dirty = false;
-      this.redrawT = live ? 1 / 30 : 0.1;
+      this.redrawT = 1 / 30;
     }
     return pulse;
   }

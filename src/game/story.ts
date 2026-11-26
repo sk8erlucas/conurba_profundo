@@ -74,6 +74,14 @@ export class Story {
   private attempts = 0;
   private weirdDone = false;
   private nextBark = 6;
+  /** recordatorio: si dejás el celular sin contestar, vuelve a sonar */
+  private remindT = 0;
+  private remindCount = 0;
+  /** después del verde: ¿ya avanzó alguna vez? */
+  private greenT = -1;
+  private greenS = 0;
+  private movedAfterGreen = false;
+  private nextHonk = 0;
   private answer: ((chat: string, i: number) => void) | null = null;
   private signalLost = false;
   private sighted = false;
@@ -132,8 +140,7 @@ export class Story {
       await this.wait(typing);
       phone.setTyping('grupo', null);
     }
-    phone.receive('grupo', from, text);
-    audio.pop();
+    this.notify(from, text);
     await this.sched.until(() => phone.isViewing('grupo'));
     await this.wait(0.55);
   }
@@ -205,6 +212,30 @@ export class Story {
       audio.bark(new THREE.Vector3(p.x + Math.cos(a) * d, 0.5, p.z + Math.sin(a) * d));
     }
 
+    // el celular insiste mientras el chat te está esperando y no lo tenés en la mano
+    if (this.state === 'chat' && !phone.inHand) {
+      this.remindT += dt;
+      const every = this.remindCount === 0 ? 6 : 9;
+      if (this.remindT > every) {
+        this.remindT = 0;
+        this.remindCount++;
+        phone.ring();
+        audio.notify();
+        say(this.remindCount < 3 ? '(El celular vibra en el asiento de al lado)' : '(Mirá a la derecha y hacé click en el celular)', 3200);
+      }
+    } else this.remindT = 0;
+
+    // verde: si no arrancás, te tocan bocina desde atrás y te dice qué apretar
+    if (this.greenT >= 0 && !this.movedAfterGreen) {
+      this.greenT += dt;
+      if (car.s > this.greenS + 1.5) this.movedAfterGreen = true;
+      else if (this.greenT > this.nextHonk) {
+        this.nextHonk = this.greenT + 6;
+        this.honkBehind();
+        if (this.greenT > 3) say(phone.inHand ? 'Guardá el celular (click derecho) y apretá W para avanzar' : 'Apretá W para avanzar', 4500);
+      }
+    }
+
     if (this.state === 'red') {
       const stopped = car.s >= path.stopS - 0.3;
       if ((stopped && this.attempts >= 2 && this.t > 3) || this.t > 10 || phone.inHand) {
@@ -249,8 +280,7 @@ export class Story {
   private async runChat() {
     const { phone, audio, world } = this.g;
     phone.wake();
-    phone.receive('grupo', 'Luchex', 'diego estas para jugar?');
-    audio.pop();
+    this.notify('Luchex', 'diego estas para jugar?');
     this.wait(2.8).then(() => {
       if (!phone.inHand) this.line('diego_vibra');
     });
@@ -304,8 +334,28 @@ export class Story {
     // verde
     world.trafficLight.set('green');
     this.state = 'drive';
+    this.greenT = 0;
+    this.greenS = this.g.car.s;
+    this.nextHonk = 1.6; // un bocinazo de atrás avisa que está en verde
+    await this.wait(2.4);
     await this.line('diego_verde');
     this.g.gps.enable();
+  }
+
+  /** mensaje del grupo: si no lo estás mirando, suena y vibra */
+  private notify(from: string, text: string) {
+    const { phone, audio } = this.g;
+    const viewing = phone.isViewing('grupo');
+    phone.receive('grupo', from, text);
+    if (viewing) audio.pop();
+    else audio.notify();
+  }
+
+  /** bocinazo de un auto que nadie ve, desde atrás */
+  private honkBehind() {
+    const { car, audio, path } = this.g;
+    const back = path.tangentAt(car.s).multiplyScalar(-9);
+    audio.horn(car.group.position.clone().add(back).setY(0.8));
   }
 
   /** si insistís mucho con W: el farol parpadea y por un instante hay alguien abajo del semáforo */
@@ -407,8 +457,7 @@ export class Story {
       ['Gasoil', 'en tu ubicación había dos puntitos. ahora hay uno solo.', 2.0],
       ['Gasoil', 'pero no es el tuyo.', 0],
     ] as const) {
-      phone.receive('grupo', from, text);
-      audio.pop();
+      this.notify(from, text);
       await this.wait(gap);
     }
     await this.wait(3);

@@ -143,7 +143,7 @@ export class GPS {
 
     this.drawT -= dt;
     if (this.drawT <= 0) {
-      this.drawT = 1 / 15;
+      this.drawT = Math.abs(speed) > 0.1 || this.recalcBanner > 0 || this.mode !== 'normal' ? 1 / 10 : 1 / 3;
       this.draw(yaw);
     }
   }

@@ -20,7 +20,7 @@
 
 | Personaje | Voz buscada | Ajustes sugeridos en ElevenLabs |
 |---|---|---|
-| **Diego** (the_teacher) | Hombre 30-40, rioplatense, cansado, más nervioso a medida que avanza | Stability 45%, Similarity 75%, Style 20% |
+| **Diego** (the_teacher) — ✅ voz elegida: `5v6YSGBv8Rbr7ufiFR1t` | Hombre 30-40, rioplatense, cansado, más nervioso a medida que avanza | Stability 45%, Similarity 75%, Style 20% |
 | **El tipo que hace dedo** | Hombre 45-60, grave, tranquilo de más, amable de una manera incómoda. Nunca sube el tono | Stability 70% (monótono a propósito), Style 35%, velocidad 0.9 |
 | **GPS** | Hoy usa la voz del navegador (robótica). Opcional: voz femenina neutra de sistema | Stability 90%, Style 0% |
 

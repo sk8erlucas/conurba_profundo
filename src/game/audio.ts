@@ -164,7 +164,9 @@ export class AudioSys {
       o.connect(og).connect(g);
       o.start();
     }
-    g.connect(this.panner(pos, 1.5)).connect(this.master);
+    const p = this.panner(pos, 1.5);
+    p.panningModel = 'equalpower';
+    g.connect(p).connect(this.master);
   }
 
   setDrive(speedNorm: number, throttle: number) {
@@ -246,6 +248,25 @@ export class AudioSys {
     }
   }
 
+  /** notificación del celular: dos tonos, se escucha aunque no lo estés mirando */
+  notify() {
+    const c = this.ctx;
+    const t = c.currentTime;
+    for (const [dt, f] of [
+      [0, 1318.5],
+      [0.14, 1760],
+    ] as const) {
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const g = c.createGain();
+      this.env(g, t + dt, 0.22, 0.005, 0.35);
+      o.connect(g).connect(this.master);
+      o.start(t + dt);
+      o.stop(t + dt + 0.45);
+    }
+  }
+
   /** "pop" de mensaje nuevo */
   pop(high = false) {
     const c = this.ctx;
@@ -289,26 +310,34 @@ export class AudioSys {
     o.stop(t + 0.35);
   }
 
-  horn() {
+  horn(pos?: THREE.Vector3) {
     const c = this.ctx;
     const t = c.currentTime;
     const g = c.createGain();
+    const lvl = pos ? 0.5 : 0.12;
+    // de atrás: dos toques (piii-piiii), la propia: uno
+    const beeps: [number, number][] = pos ? [[0, 0.18], [0.28, 0.7]] : [[0, 0.45]];
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.12, t + 0.02);
-    g.gain.setValueAtTime(0.12, t + 0.45);
-    g.gain.linearRampToValueAtTime(0, t + 0.5);
+    for (const [a, b] of beeps) {
+      g.gain.setValueAtTime(0, t + a);
+      g.gain.linearRampToValueAtTime(lvl, t + a + 0.02);
+      g.gain.setValueAtTime(lvl, t + b);
+      g.gain.linearRampToValueAtTime(0, t + b + 0.05);
+    }
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 1800;
-    for (const f of [410, 500]) {
+    lp.frequency.value = pos ? 1400 : 1800;
+    const end = beeps[beeps.length - 1][1] + 0.1;
+    for (const f of pos ? [380, 470] : [410, 500]) {
       const o = c.createOscillator();
       o.type = 'square';
       o.frequency.value = f;
       o.connect(lp);
       o.start(t);
-      o.stop(t + 0.55);
+      o.stop(t + end);
     }
-    lp.connect(g).connect(this.master);
+    if (pos) lp.connect(g).connect(this.panner(pos, 6)).connect(this.master);
+    else lp.connect(g).connect(this.master);
     const send = c.createGain();
     send.gain.value = 0.8;
     g.connect(send).connect(this.reverbIn);

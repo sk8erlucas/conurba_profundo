@@ -6,9 +6,9 @@
 
 ✅ = ya tiene audio · ⬜ = falta
 
-## Diego  (1/21)
+## Diego  (10/21)
 
-Hombre 30-40, rioplatense, cansado, cada vez más nervioso.
+Hombre 30-40, rioplatense, cansado, cada vez más nervioso. **Voz de ElevenLabs: `5v6YSGBv8Rbr7ufiFR1t`**
 
 ### ✅ `diego_rojo_1.mp3`
 
@@ -16,55 +16,55 @@ Hombre 30-40, rioplatense, cansado, cada vez más nervioso.
 [[cansado, para sí mismo]] Está en rojo…
 ```
 
-### ⬜ `diego_rojo_2.mp3`
+### ✅ `diego_rojo_2.mp3`
 
 ```
 [[impaciente, en voz baja]] Dale, cambiá…
 ```
 
-### ⬜ `diego_rojo_3.mp3`
+### ✅ `diego_rojo_3.mp3`
 
 ```
 [[fastidiado, medio riéndose]] No pasa nadie y yo acá como un boludo esperando.
 ```
 
-### ⬜ `diego_rojo_4.mp3`
+### ✅ `diego_rojo_4.mp3`
 
 ```
 [[seco]] Está en rojo.
 ```
 
-### ⬜ `diego_raro.mp3`
+### ✅ `diego_raro.mp3`
 
 ```
 [[susurro, asustado]] …¿Qué fue eso?
 ```
 
-### ⬜ `diego_vibra.mp3`
+### ✅ `diego_vibra.mp3`
 
 ```
 [[resoplando]] ¿Quién jode a esta hora?
 ```
 
-### ⬜ `diego_gasoil.mp3`
+### ✅ `diego_gasoil.mp3`
 
 ```
 [[en voz baja, mirando para atrás]] ¿Solo? Obvio que estoy solo…
 ```
 
-### ⬜ `diego_mensaje_1.mp3`
+### ✅ `diego_mensaje_1.mp3`
 
 ```
 [[confundido, en voz baja]] ¿Qué…? Yo no escribí eso.
 ```
 
-### ⬜ `diego_mensaje_2.mp3`
+### ✅ `diego_mensaje_2.mp3`
 
 ```
 [[nervioso, mirando el celular]] Otra vez… yo no puse eso.
 ```
 
-### ⬜ `diego_verde.mp3`
+### ✅ `diego_verde.mp3`
 
 ```
 [[alivio cansado]] Verde. Por fin.

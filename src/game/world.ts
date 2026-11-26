@@ -93,11 +93,12 @@ export class TrafficLight {
       });
       g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
       scene.add(g);
-      const glow = new THREE.PointLight(this.colors.red, 4, 14, 1.8);
-      glow.position.copy(h.pos).add(new THREE.Vector3(Math.sin(h.yaw), 0, Math.cos(h.yaw)).multiplyScalar(0.6));
-      scene.add(glow);
-      this.glows.push(glow);
     }
+    // una sola luz de color para los dos cabezales (está entre los dos)
+    const glow = new THREE.PointLight(this.colors.red, 6, 16, 1.8);
+    glow.position.copy(heads[0].pos).lerp(heads[heads.length - 1].pos, 0.5).add(new THREE.Vector3(0, -0.4, 0));
+    scene.add(glow);
+    this.glows.push(glow);
     this.set('red');
   }
 
@@ -414,7 +415,7 @@ export class World {
     scene.add(this.sky);
 
     // pool de luces reales: solo los faroles más cercanos iluminan de verdad
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       const l = new THREE.PointLight(0xff9440, 0, 30, 1.6);
       scene.add(l);
       this.pool.push(l);

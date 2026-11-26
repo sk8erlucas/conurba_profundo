@@ -25,6 +25,11 @@ const SPEED = Number(params.get('speed') ?? 1);
 /** ?auto juega solo: agarra el celular, contesta, maneja y frena junto al tipo */
 const AUTO = params.has('auto');
 
+/** resolución máxima (en pantallas retina, 2x cuesta 4 veces más y casi no se nota con grano y niebla) */
+const MAX_PR = Number(params.get('pr') ?? 1.5);
+/** resolución mínima a la que baja si la compu no da abasto */
+const MIN_PR = 0.7;
+
 /** sensibilidad del dedo sobre la pantalla del celular */
 const FINGER = 1.5;
 
@@ -51,10 +56,17 @@ export class Game {
   private interactables: Interactable[] = [];
   private raycaster = new THREE.Raycaster();
   private center = new THREE.Vector2();
+  private frame = 0;
+  private pixelRatio = 1;
+  private maxPixelRatio = 1;
+  private frameEma = 1 / 60;
+  private resT = 0;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    // sin antialias del canvas: el MSAA lo hace el post-proceso (ver post.ts)
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.pixelRatio = this.maxPixelRatio = Math.min(devicePixelRatio, MAX_PR);
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = Number(params.get('exp') ?? 1.1);
@@ -90,6 +102,30 @@ export class Game {
     });
 
     if (DEBUG) this.applyDebug();
+    if (params.has('bench')) {
+      // mide cuánto tarda un cuadro (update + espejo + render), sin depender de requestAnimationFrame
+      const N = 40;
+      const run = async () => {
+        while (!this.car.modelLoaded) await new Promise((r) => setTimeout(r, 100));
+        await new Promise((r) => setTimeout(r, 1500));
+        const times: number[] = [];
+        for (let i = 0; i < N + 5; i++) {
+          const t0 = performance.now();
+          this.update(1 / 60);
+          this.car.renderMirror(this.renderer, this.scene);
+          this.renderer.shadowMap.needsUpdate = true;
+          this.post.render(this.time);
+          (this.renderer.getContext() as WebGL2RenderingContext).finish();
+          if (i >= 5) times.push(performance.now() - t0);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        times.sort((a, b) => a - b);
+        const avg = times.reduce((a, b) => a + b, 0) / times.length;
+        console.log(`[bench] avg ${avg.toFixed(1)} ms · p50 ${times[N >> 1].toFixed(1)} ms · drawCalls ${this.renderer.info.render.calls} · tris ${this.renderer.info.render.triangles} · pr ${this.renderer.getPixelRatio()}`);
+      };
+      run();
+      return;
+    }
     if (AUTO) {
       // simulación sin render (rápida, sirve en Chrome headless con tiempo virtual)
       setInterval(() => this.update((1 / 60) * SPEED), 16);
@@ -245,7 +281,12 @@ export class Game {
   private loop = () => {
     requestAnimationFrame(this.loop);
     this.timer.update();
-    const dt = Math.min(this.timer.getDelta(), 0.05) * SPEED;
+    const raw = this.timer.getDelta();
+    const dt = Math.min(raw, 0.05) * SPEED;
+    this.frame++;
+    // en pausa no hace falta dibujar a 60 cuadros por segundo
+    if (this.paused && this.frame % 6 !== 0) return;
+    if (!this.paused) this.adaptResolution(raw);
     if (this.started && !this.paused) this.update(dt);
     else if (!this.started) {
       // pantalla de título: la cámara mira despacito
@@ -261,11 +302,32 @@ export class Game {
       const step = dt * this.fadeSpeed;
       fade.value = f < this.fadeTarget ? Math.min(this.fadeTarget, f + step) : Math.max(this.fadeTarget, f - step);
     }
-    // espejo retrovisor primero (con las sombras del frame anterior), después la imagen
-    this.car.renderMirror(this.renderer, this.scene);
+    // espejo retrovisor primero (con las sombras del frame anterior), después la imagen.
+    // A 30 cuadros por segundo alcanza y ahorra un render completo de la escena cada dos cuadros.
+    if (this.frame % 2 === 0) this.car.renderMirror(this.renderer, this.scene);
     this.renderer.shadowMap.needsUpdate = true;
     this.post.render(this.time);
   };
+
+  /**
+   * Resolución adaptable: si los cuadros tardan mucho, baja un poco la resolución;
+   * si sobra, la vuelve a subir (nunca por encima del máximo).
+   */
+  private adaptResolution(raw: number) {
+    if (raw <= 0 || raw > 0.25) return; // saltos por cambio de pestaña
+    this.frameEma += (raw - this.frameEma) * 0.05;
+    this.resT += raw;
+    if (this.resT < 2) return;
+    this.resT = 0;
+    let pr = this.pixelRatio;
+    if (this.frameEma > 1 / 45 && pr > MIN_PR) pr = Math.max(MIN_PR, pr - 0.15);
+    else if (this.frameEma < 1 / 57 && pr < this.maxPixelRatio) pr = Math.min(this.maxPixelRatio, pr + 0.1);
+    if (pr !== this.pixelRatio) {
+      this.pixelRatio = pr;
+      this.renderer.setPixelRatio(pr);
+      this.post.setPixelRatio(pr);
+    }
+  }
 
   private update(dt: number) {
     this.time += dt;

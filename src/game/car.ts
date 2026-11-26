@@ -224,10 +224,11 @@ export class Car {
     this.group.add(this.phoneRest);
 
     // faros
-    for (const x of [-0.05, 0.85]) {
-      const sp = new THREE.SpotLight(0xfff1d6, 320, 60, 0.5, 0.55, 1.3);
+    // un solo foco que reemplaza a los dos faros (mismo resultado, la mitad de costo)
+    for (const x of [0.4]) {
+      const sp = new THREE.SpotLight(0xfff1d6, 600, 60, 0.6, 0.6, 1.3);
       sp.position.set(x, 0.7, -2.6);
-      sp.target.position.set(x + (x > 0.4 ? 0.6 : -0.4), 0, -24);
+      sp.target.position.set(x + 0.1, 0, -24);
       this.group.add(sp, sp.target);
       this.lights.push(sp);
     }
