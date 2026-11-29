@@ -16,3 +16,6 @@ assets-src/models/*.glb
 
 # tomas crudas de ElevenLabs (se regeneran con tools/gen_voices.py)
 assets-src/voices/
+
+# originales de Freesound (pesados): se bajan de los links de CREDITS.md
+plan/new audio/*__*

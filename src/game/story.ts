@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from './Game';
-import { say, card } from '../ui/store';
+import { say, card, progress } from '../ui/store';
 import { LINES, type LineId } from './lines';
 import { Hitchhiker } from './hitchhiker';
 
@@ -42,6 +42,8 @@ type State =
   | 'end'
   | 'stranded'
   | 'outside'
+  // escena 3: cambiar la rueda
+  | 'tire'
   // final: llegar a casa
   | 'transit'
   | 'arrived'
@@ -49,6 +51,9 @@ type State =
   | 'home_in'
   | 'desk'
   | 'final';
+
+/** los pasos de cambiar la rueda */
+type TireStep = 'trunk' | 'nuts' | 'jack' | 'swap' | 'climax' | 'locked' | 'done';
 
 /** dónde está el tipo haciendo dedo y el bucle (metros sobre el camino) */
 export const HITCH_S = 166;
@@ -58,7 +63,6 @@ const SIGNAL_LOST_S = 60;
 
 const A1 = ['Estoy en un rato', 'Llego en 20, armen', 'Voy manejando, ahora les escribo'];
 const A2 = ['Por la ruta, la de siempre', 'Corto por adentro del barrio', 'Ni idea, me lleva el GPS'];
-const A3 = ['Ahí va 📍', 'Para qué?', 'Ya llego, tranqui'];
 /**
  * Lo que elegís se escribe bien… pero al mandarlo aparece OTRA cosa.
  * Es la gracia: el chat parece normal y los pibes contestan como si nada.
@@ -70,8 +74,6 @@ const WRONG: Record<string, string> = {
   'Por la ruta, la de siempre': 'por donde no hay vuelta',
   'Corto por adentro del barrio': 'me están llevando por adentro',
   'Ni idea, me lleva el GPS': 'no sé dónde estoy',
-  'Para qué?': 'no me busquen',
-  'Ya llego, tranqui': 'ya llegué',
 };
 
 const RED_LINES: LineId[] = ['diego_rojo_1', 'diego_rojo_2', 'diego_rojo_3', 'diego_rojo_4'];
@@ -106,12 +108,20 @@ export class Story {
   private staredLine = false;
   private stareT = 0;
   private wrongCount = 0;
+  private driveChatDone = false;
   private vanished = false;
   /** escena 3: varado, esperando que te bajes */
   private strandedT = 0;
   private strandedHints = 0;
   private sawTire = false;
   private farLine = false;
+  tireStep: TireStep = 'trunk';
+  private holdK = 0;
+  private holdTick = 0;
+  private nuts = 0;
+  private lockTries = 0;
+  private busy = false;
+  private tmpV = new THREE.Vector3();
   /** final */
   private homeT = 0;
   private homeHints = 0;
@@ -209,7 +219,7 @@ export class Story {
     if (wrong) {
       this.wrongCount++;
       if (this.wrongCount === 1) await this.line('diego_mensaje_1');
-      else if (this.wrongCount === 3) await this.line('diego_mensaje_2');
+      else if (this.wrongCount === 2) await this.line('diego_mensaje_2');
     }
   }
 
@@ -226,7 +236,7 @@ export class Story {
     this.sched.update(dt);
     this.t += dt;
     const { phone, audio, car, path } = this.g;
-    this.hitch.update(dt, car.group.position, this.t);
+    this.hitch.update(dt, this.g.mode === 'walk' ? this.g.walker.body.position : car.group.position, this.t);
 
     // perros a lo lejos, siempre
     this.nextBark -= dt;
@@ -272,7 +282,7 @@ export class Story {
     }
 
     if (this.state === 'drive') {
-      if (!this.signalLost && car.s > SIGNAL_LOST_S) {
+      if (!this.signalLost && car.s > SIGNAL_LOST_S && this.driveChatDone) {
         this.signalLost = true;
         phone.setSignal(0);
         this.g.rain.target = 0.35;
@@ -308,6 +318,8 @@ export class Story {
       }
     }
     if (this.state === 'outside') this.updateOutside();
+    // la radio, sola, mientras estás afuera
+    if ((this.state === 'outside' || this.state === 'tire') && audio.radioOn && Math.random() < dt * 0.25) audio.radioGlitch(0.3);
     if (this.state === 'arrived') {
       this.homeT += dt;
       if (this.homeT > 12 + this.homeHints * 12 && this.homeHints < 2) {
@@ -339,54 +351,26 @@ export class Story {
       if (!phone.inHand) this.line('diego_vibra');
     });
     await this.sched.until(() => phone.isViewing('grupo'));
-    await this.wait(0.8);
-    await this.msg('santi_ago', 'dale que armamos 3v3', 1.3);
-    await this.msg('Gripal', 'yo voy con francos, no me rompan las bolas', 1.6);
-    await this.msg('Paul_ok', 'el teacher siempre llega tarde jajaja', 1.2);
+    await this.wait(0.6);
+    await this.msg('santi_ago', 'dale que armamos 3v3. el teacher siempre llega tarde jaja', 1.3);
+    // solo dos respuestas en el semáforo: el resto de la charla pasa después, manejando
     const a1 = await this.ask(A1);
     await this.send(A1[a1]);
-    await this.msg('Luchex', ['jajaja qué decís, si sos el que más quería jugar', 'jaja no seas mala leche, te esperamos', 'jajaja y entonces quién escribe?'][a1], 1.6);
-    await this.msg('Luchex', 'dale gracioso. por dónde venís?', 1.3);
+    await this.msg('Luchex', ['jajaja qué decís, si sos el que más quería jugar', 'jaja no seas mala leche, te esperamos', 'jajaja y entonces quién escribe?'][a1], 1.4);
+    await this.msg('Luchex', 'dale gracioso. por dónde venís?', 1.1);
     const a2 = await this.ask(A2);
     await this.send(A2[a2]);
     await this.msg(
       'santi_ago',
       ['re poético el profe hoy jaja', 'quién te lleva? te pediste un remis? jaja', 'el GPS ese te va a meter en cualquier lado jaja'][a2],
-      1.4,
+      1.2,
     );
-    // el chiste de China: UNA sola vez
-    await this.msg('Gasoil', '你们几点开始？我这边是中午', 1.8);
-    await this.msg('Gripal', 'Gasoil, tanto tiempo en China te cambió las letras otra vez', 1.7);
-    await this.msg('Gasoil', 'jajaja perdón, el teclado. decía a qué hora arrancan, acá es mediodía', 1.9);
-    await this.msg('Paul_ok', 'cuando llegue el profe, como siempre', 1.2);
-    await this.msg('Luchex', 'diego mandá ubicación así te vamos esperando', 1.4);
-    const a3 = await this.ask(A3);
-    if (a3 === 0) await this.send('Ubicación en tiempo real', 'location');
-    else await this.send(A3[a3]);
-    if (a3 === 1) await this.msg('Luchex', 'nadie te busca jaja, te esperamos para jugar', 1.3);
-    if (a3 === 2) await this.msg('Luchex', 'dónde? no te veo jaja', 1.3);
-    await this.msg(
-      'santi_ago',
-      a3 === 0
-        ? 'che, tu ubicación te marca parado en el mismo lugar hace 20 minutos'
-        : 'igual te veo en la app de ubicación jaja. te marca parado en el mismo lugar hace 20 minutos',
-      2,
-    );
-    await this.msg('Paul_ok', 'el GPS de mierda ese', 1.0);
     phone.flicker(0.4);
     audio.staticBurst(0.25, 0.06);
     world.trafficLight.setBrightness(0.3);
     await this.wait(0.15);
     world.trafficLight.setBrightness(1);
-    await this.wait(1.2);
-    await this.msg('Gasoil', 'diego estás solo en el auto?', 2.4);
-    // empiezan a caer las primeras gotas
-    this.g.rain.target = 0.2;
-    await this.msg('Gripal', 'qué pregunta es esa', 1.0);
-    await this.msg('Gasoil', 'nada. me pareció.', 1.8);
-    await this.wait(0.6);
-    await this.line('diego_gasoil');
-    await this.wait(0.5);
+    await this.wait(0.8);
     // verde
     world.trafficLight.set('green');
     this.state = 'drive';
@@ -396,6 +380,39 @@ export class Story {
     await this.wait(2.4);
     await this.line('diego_verde');
     this.g.gps.enable();
+    this.driveChat();
+  }
+
+  /**
+   * Manejando, el grupo sigue escribiendo (no hace falta contestar):
+   * los mensajes se leen en la notificación del celular, en el asiento de al lado.
+   */
+  private async driveChat() {
+    const { phone, audio } = this.g;
+    await this.sched.until(() => this.movedAfterGreen);
+    await this.wait(1.2);
+    const feed: [string, string, number][] = [
+      ['Paul_ok', 'cuando llegue el profe, como siempre', 2.2],
+      ['santi_ago', 'che diego, tu ubicación te marca parado en el mismo lugar hace 20 minutos', 3.4],
+      ['Gasoil', 'diego estás solo en el auto?', 2.2],
+    ];
+    for (const [from, text, gap] of feed) {
+      this.notify(from, text);
+      this.toast(from, text);
+      await this.wait(gap);
+    }
+    // empiezan a caer las primeras gotas
+    this.g.rain.target = 0.2;
+    phone.flicker(0.3);
+    audio.staticBurst(0.15, 0.04);
+    await this.line('diego_gasoil', 0);
+    this.driveChatDone = true;
+  }
+
+  /** el texto de una notificación, abajo (como subtítulo con el nombre del chat) */
+  private toast(from: string, text: string) {
+    if (this.g.phone.isViewing('grupo')) return;
+    say(text, 1600 + text.length * 55, `📱 ${from}`);
   }
 
   /** mensaje del grupo: si no lo estás mirando, suena y vibra */
@@ -595,7 +612,7 @@ export class Story {
     if (this.state !== 'stranded') return;
     this.state = 'outside';
     const { audio, car, phone } = this.g;
-    if (phone.inHand) phone.putDown();
+    await this.grabPhone();
     car.group.updateMatrixWorld(true);
     audio.door(false, car.doorPivot.localToWorld(new THREE.Vector3(0, 0.9, 1)));
     car.doorTarget = 1;
@@ -609,6 +626,39 @@ export class Story {
     say('WASD: caminar · Shift: correr · F: linterna del celular', 5000);
     await this.wait(2.5);
     await this.line('diego_afuera');
+    // la radio del auto se prende sola: cumbia lenta y rota
+    await this.wait(3.5);
+    if (!audio.radioOn) audio.startRadio();
+    audio.radioGlitch(0.6);
+  }
+
+  /** antes de bajarse agarra el celular del asiento (se ve cómo lo levanta) */
+  private async grabPhone() {
+    const { phone, car, audio } = this.g;
+    if (phone.state === 'rest' || phone.state === 'down') {
+      // mira hacia el asiento del acompañante y lo agarra
+      await this.lookTo(-0.6, -0.5, 0.5);
+      audio.click();
+      phone.pickUp();
+      await this.wait(0.9);
+    }
+    await this.lookTo(0.7, -0.15, 0.5);
+  }
+
+  /** gira la cabeza (en el auto) suavemente */
+  private async lookTo(yaw: number, pitch: number, secs: number) {
+    const { car } = this.g;
+    const y0 = car.lookYaw;
+    const p0 = car.lookPitch;
+    const t0 = this.sched.t;
+    for (;;) {
+      const k = Math.min(1, (this.sched.t - t0) / secs);
+      const e = k * k * (3 - 2 * k);
+      car.lookYaw = y0 + (yaw - y0) * e;
+      car.lookPitch = p0 + (pitch - p0) * e;
+      if (k >= 1) return;
+      await this.wait(0);
+    }
   }
 
   /** afuera: si mirás la rueda reventada de cerca, termina el prototipo */
@@ -621,21 +671,303 @@ export class Story {
       this.sawTire = true;
       (async () => {
         await this.wait(0.4);
-        await this.line('diego_goma', 1.5);
-        // (acá va la escena de cambiar la rueda; por ahora, salto de tiempo hasta casa)
-        this.toHome();
+        await this.line('diego_goma', 0.8);
+        this.state = 'tire';
+        this.tireStep = 'trunk';
+        say('(Las herramientas están en el baúl)', 4500);
       })();
     }
   }
 
+  // ------------------------------------------------------------ escena 3: la rueda
+  /** qué dice la mira al apuntar a una parte del auto (null = nada) */
+  tireHint(zone: 'trunk' | 'tire' | 'door'): string | null {
+    if (this.state !== 'tire' || this.busy) return null;
+    const st = this.tireStep;
+    if (zone === 'trunk' && st === 'trunk') return 'Abrir el baúl';
+    if (zone === 'tire' && st === 'nuts') return `Aflojar tuerca ${this.nuts + 1}/4 (mantené click)`;
+    if (zone === 'tire' && st === 'jack') return 'Levantar con el crique (mantené click)';
+    if (zone === 'tire' && st === 'swap') return 'Cambiar la rueda (mantené click)';
+    if (zone === 'door' && st === 'locked') return 'Abrir la puerta';
+    return null;
+  }
+
+  tireClick(zone: 'trunk' | 'tire' | 'door') {
+    if (!this.tireHint(zone)) return;
+    if (zone === 'trunk') this.openTrunk();
+    if (zone === 'door') this.tryDoor();
+  }
+
+  /** mantener click sobre la rueda: avanza el paso actual */
+  tireHold(dt: number) {
+    if (this.state !== 'tire' || this.busy) return;
+    const st = this.tireStep;
+    if (st !== 'nuts' && st !== 'jack' && st !== 'swap') return;
+    const { audio, car, kit } = this.g;
+    const tire = this.tireWorld();
+    const secs = st === 'nuts' ? 1.3 : st === 'jack' ? 3 : 2.2;
+    this.holdK = Math.min(1, this.holdK + dt / secs);
+    this.holdTick -= dt;
+    if (this.holdTick <= 0) {
+      this.holdTick = st === 'jack' ? 0.32 : 0.2;
+      audio.ratchet(tire, st === 'nuts' && Math.random() < 0.35);
+    }
+    progress.value = this.holdK;
+    if (st === 'jack') {
+      car.lift = 0.09 * this.holdK;
+      kit.setJack(this.holdK);
+      // a mitad de camino: el auto se mueve solo
+      if (this.holdK > 0.55 && !this.insideDone) this.someoneInside();
+    }
+    if (this.holdK < 1) return;
+    this.holdK = 0;
+    progress.value = null;
+    if (st === 'nuts') {
+      this.nuts++;
+      audio.click();
+      if (this.nuts < 4) this.figureCloser(this.nuts);
+      else {
+        this.tireStep = 'jack';
+        kit.placeJack(car.flatTireLocal);
+        say('(Ahora el crique)', 3000);
+      }
+    } else if (st === 'jack') {
+      this.tireStep = 'swap';
+      say('(Sacá la rueda y poné el auxilio)', 3500);
+    } else this.swapped();
+  }
+
+  /** soltaste el click: se esconde la barra (lo hecho no se pierde) */
+  tireRelease() {
+    if (progress.value !== null) progress.value = null;
+  }
+
+  private tireWorld() {
+    const { car } = this.g;
+    car.group.updateMatrixWorld(true);
+    return car.group.localToWorld(car.flatTireLocal.clone());
+  }
+
+  /** un punto sobre la calle, `d` metros detrás del auto */
+  private behindCar(d: number) {
+    const { car, path } = this.g;
+    const s = Math.max(0, Math.min(path.length, car.s - d));
+    return path.pointAt(s).addScaledVector(path.rightAt(s), 0.6);
+  }
+
+  private async openTrunk() {
+    this.busy = true;
+    const { audio, car, kit } = this.g;
+    car.group.updateMatrixWorld(true);
+    const trunk = car.group.localToWorld(new THREE.Vector3(0.4, 0.9, 2.5));
+    audio.door(false, trunk);
+    await this.wait(0.4);
+    kit.openTrunk();
+    audio.ratchet(trunk);
+    await this.wait(0.9);
+    this.busy = false;
+    this.tireStep = 'nuts';
+    this.nuts = 0;
+    // entre las herramientas está el saco del tipo
+    const jacket = kit.jacket.getWorldPosition(new THREE.Vector3());
+    const saw = await this.sched.until(() => this.g.lookingAt(jacket, 3.5, 0.93), 6);
+    if (saw) {
+      audio.lowSting();
+      await this.wait(0.5);
+    }
+    await this.line('diego_saco', 0.6);
+    if (this.tireStep === 'nuts' && this.nuts === 0) say('(Aflojá las tuercas: mirá la rueda y mantené apretado el click)', 5000);
+  }
+
+  /** se cortan todas las luces un instante; `then` pasa en la oscuridad */
+  private async blink(dur: number, then?: () => void) {
+    const { world, car, audio, walker, post, phone } = this.g;
+    const flash = walker.flashOn;
+    for (const l of world.lamps) l.on = false;
+    const hl = car.headlightsOn;
+    if (hl) car.toggleHeadlights();
+    if (flash) walker.flashlight.intensity = 0;
+    phone.flicker(dur);
+    audio.staticBurst(dur, 0.12);
+    post.boost = 0.5;
+    await this.wait(dur);
+    then?.();
+    for (const l of world.lamps) l.on = true;
+    if (hl && !car.headlightsOn) car.toggleHeadlights();
+    if (flash && walker.flashOn) walker.flashlight.intensity = 9;
+    post.boost = 0;
+  }
+
+  /** cada tuerca: un parpadeo y, cuando vuelve la luz, el tipo está más cerca en la calle */
+  private async figureCloser(n: number) {
+    this.busy = true;
+    const { audio, car } = this.g;
+    await this.wait(0.3);
+    const d = [0, 24, 14, 7][n];
+    const p = this.behindCar(d);
+    const toCar = car.group.position.clone().sub(p);
+    await this.blink(0.45, () => this.hitch.placeAt(p, Math.atan2(toCar.x, toCar.z), 10 + n * 4));
+    audio.lowSting();
+    this.busy = false;
+    if (n === 1) {
+      await this.wait(0.8);
+      await this.line('diego_figura');
+    }
+  }
+
+  private insideDone = false;
+  /** con el crique a la mitad: el auto se balancea solo y adentro, atrás, hay alguien sentado */
+  private async someoneInside() {
+    this.insideDone = true;
+    const { car, audio } = this.g;
+    this.hitch.hide();
+    this.hitch.board();
+    car.rock = 1;
+    audio.thump();
+    await this.wait(0.9);
+    audio.lowSting();
+    await this.line('diego_adentro', 0.4);
+    car.rock = 0.6;
+    await this.wait(3);
+    // y ya no está
+    this.hitch.vanish();
+  }
+
+  private async swapped() {
+    this.busy = true;
+    const { g } = this;
+    const { car, kit, audio, phone } = g;
+    g.fadeTo(1, 5);
+    audio.ratchet(this.tireWorld(), true);
+    await this.wait(0.5);
+    car.flat = 0;
+    kit.spareUsed();
+    car.lift = 0;
+    kit.setJack(0);
+    this.hitch.hide();
+    await this.wait(0.6);
+    g.fadeTo(0, 2);
+    await this.wait(1.4);
+    this.tireStep = 'climax';
+    // "Vos" mandó una foto al grupo: sos vos, agachado cambiando la rueda, sacada desde atrás
+    phone.setSignal(2);
+    phone.receive('grupo', 'Vos', '📷 Foto');
+    this.toast('Vos', '📷 Foto');
+    await this.wait(1.6);
+    await this.line('diego_foto', 0.4);
+    phone.receive('grupo', 'Gasoil', 'diego no te des vuelta');
+    this.toast('Gasoil', 'diego no te des vuelta');
+    await this.wait(1.2);
+    this.busy = false;
+    await this.climax();
+  }
+
+  /** pasos que se acercan por detrás y una respiración pegada al oído. ¿Te das vuelta? */
+  private async climax() {
+    const { audio, walker, camera } = this.g;
+    const back = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().negate();
+    const me = walker.body.position.clone();
+    for (let i = 0; i < 6; i++) {
+      audio.step(me.clone().addScaledVector(back, 7 - i * 1.15).setY(0.1), 0.24);
+      await this.wait(0.6);
+    }
+    audio.breath(me.clone().addScaledVector(back, 0.7).setY(1.6), 0.9);
+    const turned = await this.sched.until(() => camera.getWorldDirection(this.tmpV).setY(0).normalize().dot(back) > 0.55, 6);
+    if (turned) {
+      // está a un metro
+      const p = walker.body.position.clone().addScaledVector(back, 1.0);
+      const look = walker.body.position.clone().sub(p);
+      this.hitch.placeAt(p, Math.atan2(look.x, look.z), 4);
+      this.hitch.twitch = 0.5;
+      audio.sting();
+      this.g.post.boost = 0.4;
+      await this.wait(0.75);
+    } else {
+      // no te diste vuelta: te habla al oído y te toca el hombro
+      this.line('tipo_oido');
+      await this.wait(1.6);
+      walker.shake = 1.3;
+      audio.sting();
+      await this.wait(0.35);
+    }
+    await this.blackout();
+  }
+
+  /** apagón: cuando vuelve la luz no hay nadie, el auto está bajo y la puerta… cerrada */
+  private async blackout() {
+    const { g } = this;
+    const { car, kit, audio } = g;
+    g.fadeTo(1, 20);
+    audio.staticBurst(0.6, 0.25);
+    g.post.boost = 0;
+    this.hitch.hide();
+    await this.wait(1.4);
+    // la puerta del conductor se cierra sola, de un golpe
+    car.doorTarget = 0;
+    audio.door(true, car.doorPivot.getWorldPosition(new THREE.Vector3()).setY(0.9));
+    await this.wait(1.6);
+    kit.clear();
+    g.fadeTo(0, 0.7);
+    await this.wait(1.2);
+    this.tireStep = 'locked';
+    this.lockTries = 0;
+    say('(Volvé al auto)', 4000);
+  }
+
+  /** las trabas suben y bajan solas; a la tercera abre */
+  private async tryDoor() {
+    this.busy = true;
+    const { audio, car } = this.g;
+    const door = car.doorPivot.getWorldPosition(new THREE.Vector3()).setY(0.9);
+    this.lockTries++;
+    audio.locks(door, this.lockTries < 3 ? 5 : 2);
+    await this.wait(1.2);
+    if (this.lockTries === 1) await this.line('diego_trabas', 0.2);
+    if (this.lockTries < 3) {
+      this.busy = false;
+      return;
+    }
+    this.tireStep = 'done';
+    audio.door(false, door);
+    car.doorTarget = 1;
+    await this.wait(0.5);
+    await this.getBackIn();
+  }
+
+  /** arriba del auto otra vez. El GPS vuelve a la normalidad… y desde el baúl, golpes */
+  private async getBackIn() {
+    const { g } = this;
+    const { car, audio, gps } = g;
+    g.fadeTo(1, 3);
+    await this.wait(0.5);
+    g.enterCar();
+    car.doorTarget = 0;
+    audio.door(true, car.doorPivot.getWorldPosition(new THREE.Vector3()).setY(0.9));
+    if (audio.radioOn) audio.stopRadio();
+    g.fadeTo(0, 1);
+    await this.wait(1.6);
+    gps.setMode('normal');
+    gps.speak('Ruta recalculada. Llegada: veintitrés cincuenta y ocho.', true);
+    await this.wait(3);
+    const trunk = () => car.group.localToWorld(new THREE.Vector3(0.4, 0.7, 2.4));
+    audio.knock(trunk(), 3);
+    car.shake = 0.6;
+    await this.wait(2.2);
+    await this.line('diego_baul', 0.5);
+    audio.knock(trunk(), 4);
+    car.shake = 0.8;
+    await this.wait(2.5);
+    this.toHome('Los golpes siguieron un rato largo. Después, nada.');
+  }
+
   // ------------------------------------------------------------ final: la casa
   /** fundido, cartel de tiempo y llegada al country */
-  private async toHome() {
+  private async toHome(text = 'Cuarenta minutos después…') {
     this.state = 'transit';
     const { g } = this;
     g.fadeTo(1, 0.6);
     await this.wait(2.2);
-    card.value = 'Una rueda de auxilio y cuarenta minutos después…';
+    card.value = text;
     await this.wait(4.4);
     card.value = '00:47 · Country Los Alerces';
     g.arriveHome();
@@ -654,9 +986,9 @@ export class Story {
   /** se baja del auto en casa: apaga el motor y las luces */
   private async getOutHome() {
     this.state = 'home_out';
-    const { audio, car, phone, home } = this.g;
-    if (phone.inHand) phone.putDown();
+    const { audio, car, home } = this.g;
     audio.engineOff();
+    await this.grabPhone();
     if (car.headlightsOn) car.toggleHeadlights();
     await this.wait(0.6);
     car.group.updateMatrixWorld(true);
@@ -709,6 +1041,10 @@ export class Story {
     g.sitDown();
     await this.wait(1.4);
     const fight: [string, string, number][] = [
+      // el chiste de China: UNA sola vez
+      ['Gasoil', '你们几点开始？我这边是中午', 1.3],
+      ['Gripal', 'Gasoil, tanto tiempo en China te cambió las letras otra vez', 1.5],
+      ['Gasoil', 'jajaja perdón, el teclado. decía que ya estoy en el lobby, acá es mediodía', 1.6],
       ['Luchex', 'bueno llegó el profe o no', 1.2],
       ['santi_ago', 'gripal si vas francos otra vez me voy', 1.4],
       ['Gripal', 'y vos vas a ir aztecas a hacer rush al minuto 8 como siempre', 1.8],
@@ -729,7 +1065,7 @@ export class Story {
       g.audio.pop();
       await this.wait(0.7);
       // a mitad de la pelea ya se puede abrir el juego
-      if (from === 'Gasoil') lap.ageEnabled = true;
+      if (text === 'llegaste bien diego?') lap.ageEnabled = true;
     }
     await this.wait(2);
     if (this.state === 'desk') say('(Hacé click en el Age)', 4000);
@@ -750,7 +1086,7 @@ export class Story {
     this.state = 'final';
     const { g } = this;
     await this.wait(2.8);
-    const stop = g.audio.menuMusic();
+    const stop = await g.audio.ageMusic();
     await this.wait(3.4);
     await this.line('diego_age', 0.4);
     // y un trueno, por las dudas
@@ -814,6 +1150,25 @@ export class Story {
     this.lockDrive = true;
     this.state = 'stranded';
     this.getOut();
+  }
+
+  /** afuera, empezando a cambiar la rueda (&tirechange=trunk|nuts|jack|swap|locked) */
+  debugTire(step: string) {
+    this.debugOut();
+    (async () => {
+      await this.sched.until(() => this.g.mode === 'walk');
+      this.sawTire = true;
+      this.state = 'tire';
+      this.tireStep = step as TireStep;
+      if (step !== 'trunk') this.g.kit.openTrunk();
+      if (step === 'jack' || step === 'swap') this.g.kit.placeJack(this.g.car.flatTireLocal);
+      if (step === 'nuts') this.nuts = 0;
+      if (step === 'locked') {
+        this.g.car.flat = 0;
+        this.g.car.doorTarget = 0;
+        this.g.kit.clear();
+      }
+    })();
   }
 
   /** recién llegado a casa, sentado en el auto */

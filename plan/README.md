@@ -30,8 +30,9 @@ Para correr el juego: ver el [README](../README.md) de la raíz.
 - [x] Modelos reales: auto y tipo de traje (Fase 2c)
 - [ ] **Playtest de las escenas 1 y 2** ← siguiente paso
 - [x] Plan de la escena 3: la rueda (decisiones respondidas)
-- [ ] Programar la escena 3 (pausado por ahora)
-- [ ] En algún momento: repo público (`D-17`)
+- [x] Programar la escena 3: cambiar la rueda (Fase 2g)
+- [x] Repo público (`D-17`)
+- [ ] Escena 4: lo que hay en el baúl (`D-32`)
 - [ ] Voces (ElevenLabs) y modelos (Tripo)
 - [ ] Fase 3: assets reales (Blender + Sketchfab + fotos)
 

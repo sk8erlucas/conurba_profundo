@@ -29,6 +29,8 @@ export class Walker {
   bounds: ((p: THREE.Vector3) => THREE.Vector3 | null) | null = null;
   onStep: (() => void) | null = null;
   moving = false;
+  /** sacudón de cámara (susto), decae solo */
+  shake = 0;
 
   private bobT = 0;
   private vel = new THREE.Vector3();
@@ -45,8 +47,9 @@ export class Walker {
     scene.add(this.body);
     // la luz del celular: blanca, fría, con poco alcance
     this.flashlight = new THREE.SpotLight(0xe8f0ff, 0, 16, 0.42, 0.55, 1.6);
-    this.flashlight.position.set(0.18, -0.25, -0.1);
-    this.flashlight.target.position.set(0.1, -0.6, -4);
+    // sale de donde está el celular en la mano (abajo a la derecha de la vista)
+    this.flashlight.position.set(0.15, -0.2, -0.34);
+    this.flashlight.target.position.set(0.05, -0.75, -4);
     this.head.add(this.flashlight, this.flashlight.target);
     this.flashlight.visible = false;
   }
@@ -85,7 +88,7 @@ export class Walker {
 
   toggleFlashlight() {
     this.flashOn = !this.flashOn;
-    this.flashlight.intensity = this.flashOn ? 22 : 0;
+    this.flashlight.intensity = this.flashOn ? 9 : 0;
     return this.flashOn;
   }
 
@@ -111,6 +114,7 @@ export class Walker {
 
     const sp = this.vel.length();
     this.moving = sp > 0.3;
+    this.shake = Math.max(0, this.shake - dt * 1.5);
     if (this.moving) {
       const prev = this.bobT;
       this.bobT += dt * sp * 3.6;
@@ -124,7 +128,8 @@ export class Walker {
     this.body.rotation.set(0, this.yaw, 0);
     const bob = Math.abs(Math.sin(this.bobT));
     this.head.position.set(Math.cos(this.bobT) * 0.012, EYE - 0.035 + bob * 0.035, 0);
-    this.head.rotation.set(this.pitch, 0, Math.cos(this.bobT) * 0.006);
+    const sh = this.shake * this.shake * 0.05;
+    this.head.rotation.set(this.pitch + (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, Math.cos(this.bobT) * 0.006);
   }
 
   private tmp = new THREE.Vector3();

@@ -1,4 +1,4 @@
-import { screen, hint, subtitle, fade, aiming, card } from './store';
+import { screen, hint, subtitle, fade, aiming, card, progress } from './store';
 
 interface Props {
   onStart: () => void;
@@ -19,6 +19,11 @@ export function App({ onStart, onResume }: Props) {
         <>
           {aiming.value && <div class={`crosshair ${hint.value ? 'active' : ''}`} />}
           {hint.value && <div class="hint">{hint.value}</div>}
+          {progress.value !== null && (
+            <div class="progress">
+              <div style={{ width: `${Math.round(progress.value * 100)}%` }} />
+            </div>
+          )}
         </>
       )}
       {subtitle.value && s !== 'title' && (
@@ -63,11 +68,15 @@ export function App({ onStart, onResume }: Props) {
         <div class="overlay">
           <h2>Fin</h2>
           <p>Diego llegó. Los pibes ya se estaban peleando.</p>
-          <p class="tag">Prototipo · Próximamente: cambiar la rueda (y lo que pasa mientras tanto)</p>
+          <p class="tag">Prototipo · Próximamente: lo que había en el baúl</p>
           <p class="credits">
             Modelos (CC BY 4.0, Sketchfab): «2009 Skoda Superb» por BHP3D · «Person» por scanontherun
             <br />
+            Sonidos (Freesound): «Gravel Steps» por sunboy (CC BY 4.0) · «Car Door Close 06» por PNMCarrieRailfan (CC BY-NC 4.0) · puerta y lluvia CC0
+            <br />
             Voces: ElevenLabs · Hecho con three.js y Preact
+            <br />
+            Age of Empires II: Definitive Edition © Microsoft Corporation. Hecho bajo las «Game Content Usage Rules» de Microsoft; sin relación ni aval de Microsoft.
           </p>
           <button onClick={() => location.reload()}>Jugar de nuevo</button>
         </div>

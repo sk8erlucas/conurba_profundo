@@ -60,6 +60,15 @@ export const LINES = {
   diego_lejos: { speaker: 'Diego', text: 'No. No me alejo del auto.', emotion: '[nervioso, para sí mismo]' },
   diego_goma: { speaker: 'Diego', text: 'La de atrás. Reventada… la puta madre.', emotion: '[resignado, puteando bajito]' },
 
+  // --- Escena 3: cambiar la rueda ---
+  diego_saco: { speaker: 'Diego', text: '¿Y esto? Esto no es mío… Es un saco. De traje.', emotion: '[en voz baja, confundido]' },
+  diego_figura: { speaker: 'Diego', text: 'Hay alguien ahí. En la calle.', emotion: '[susurrando, con miedo]' },
+  diego_adentro: { speaker: 'Diego', text: '¿Hay alguien… adentro del auto?', emotion: '[aterrado, casi sin voz]' },
+  diego_foto: { speaker: 'Diego', text: '¿Quién sacó esta foto…? Soy yo. Desde atrás.', emotion: '[temblando, respiración agitada]' },
+  tipo_oido: { speaker: 'Tipo', text: 'Ya casi terminás, maestro.', emotion: '[susurro, pegado al oído]' },
+  diego_trabas: { speaker: 'Diego', text: 'Dale, dale, abrite… ¡Abrite!', emotion: '[desesperado, forcejeando]' },
+  diego_baul: { speaker: 'Diego', text: '¿Qué… qué hay en el baúl?', emotion: '[susurro, aterrado]' },
+
   // --- Final: llegar a casa ---
   diego_llegue: { speaker: 'Diego', text: 'Llegué. Llegué, la puta madre.', emotion: '[aliviado, exhalando, casi riéndose]' },
   diego_casa: { speaker: 'Diego', text: 'Bueno. Ahora sí… a jugar.', emotion: '[más tranquilo, exhalando]' },

@@ -15,6 +15,11 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
   position: absolute; left: calc(50% + 120px); top: 50%; transform: translateY(-50%); padding: 4px 12px; background: rgba(0,0,0,0.45); border-radius: 4px; white-space: nowrap;
   font-size: 15px; letter-spacing: 0.04em; color: #f2ede2; text-shadow: 0 0 6px #000, 0 0 2px #000;
 }
+.progress {
+  position: absolute; left: 50%; top: calc(50% + 26px); width: 120px; height: 5px; margin-left: -60px;
+  background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; overflow: hidden;
+}
+.progress > div { height: 100%; background: #f2ede2; }
 .subtitle {
   position: absolute; left: 50%; bottom: 11%; transform: translateX(-50%); max-width: 70%;
   font-size: 22px; font-style: italic; text-align: center; color: #f2ede2;

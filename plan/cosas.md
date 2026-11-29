@@ -1,7 +1,27 @@
-Avanza pendientes que tengas a nivel general
+Puse voces y algunos sonidos en new audio, elimine el resto, usalos, y luego indicame que falta
 
-Te deje varias voces en la carpeta new audio, fijate si esta todo bien e incorporalas al juego
+Legalmente la web del age dice que puedes usar todos sus assets si no es comercial el proyecto
 
-Plan actualizar historia para el final: Al final diego debe llegar seguro a la casa, se baja del auto, lo controlamos nosotros entra en la casa, se sienta a jugar, abre la notebook nos deja clickear en el age of empires II, ya se ve en mensajes de steam que los chicos se estan peleando ya. Entrar al juego lo abre, suena la musiquita y diego dice algo asi como Ahh el age, ahora si comienza el verdadero horror, y ahi termina el juego
+Lo de los mensajes del inicio es mucho tiempo y se pierde el interes, solo 2 veces que se responda y ya con eso se pase a verde, el resto de los mensajes pueden ocurrir en otro momento pero no ahi
 
-Tambien mejor ambiente si llueve todo el tiempo o en algun momento para cambiar la tension
+Cuando baja del auto no toma el celular esto debe verse
+
+Encender la linterna no se ve que es del celular estaria bueno mostrar aunque sea parte en la pantalla
+
+Vi en la llantas que reflejan mucho la luz y no se ve la pinchadura
+
+Los pasos no se escuchan bien, se ve raro
+
+Usa todo lo oficial del age, iconos, pantalla de inicio todo igual
+
+No quites logos no es un juego comercial
+
+Ya podemos ponerlo el repo publico, crea el readme, etc
+
+La texturas que me pides tu buscalas por internet y usalas
+
+Agregue de vuelta un audio, el de solo porque se escuchaba mal
+
+Puse todas las voces, avisame si luego necesitas mas, la del gps se pueden quedar asi, suenan bien
+
+Sigue avanzando con la historia

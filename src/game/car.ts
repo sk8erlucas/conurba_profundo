@@ -43,6 +43,10 @@ export class Car {
   flat = 0;
   /** dónde está la rueda trasera derecha (local del auto) */
   readonly flatTireLocal = new THREE.Vector3(1.2, 0.34, 1.82);
+  /** levantado con el crique (metros) */
+  lift = 0;
+  /** se balancea solo (alguien se mueve adentro), decae solo */
+  rock = 0;
   /** estacionado fuera del camino (en casa, al final): ignora el recorrido */
   parked: { pos: THREE.Vector3; yaw: number } | null = null;
   /** espejo retrovisor: una segunda cámara mirando para atrás */
@@ -310,6 +314,22 @@ export class Car {
         mat.color.multiplyScalar(mat.name.startsWith('IVIRZIVIR') ? 0.42 : 0.5);
         mat.userData.darkened = true;
       }
+      // gomas y plásticos negros: mate (las ruedas brillaban con la linterna y no se veía la pinchadura)
+      if (!mat.transparent && !mat.userData.matteDark) {
+        mat.userData.matteDark = true;
+        mat.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace(
+            '#include <metalnessmap_fragment>',
+            `#include <metalnessmap_fragment>
+            if (dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) < 0.06) {
+              roughnessFactor = max(roughnessFactor, 0.93);
+              metalnessFactor = 0.0;
+            }`,
+          );
+        };
+        mat.customProgramCacheKey = () => 'matteDark';
+        mat.needsUpdate = true;
+      }
       if (mat.transparent) {
         // vidrios: sin iluminación (si no, se ven brillitos de las luces del tablero)
         // tinte oscuro: con color claro, varias capas de vidrio superpuestas se veían grises desde afuera
@@ -317,6 +337,7 @@ export class Car {
       }
     });
     this.group.add(model);
+    this.buildFlatTire();
     // la puerta del conductor (vidrio incluido) pasa a colgar de la bisagra
     this.group.updateMatrixWorld(true);
     const door: THREE.Object3D[] = [];
@@ -353,6 +374,87 @@ export class Car {
     this.screenGlow.intensity = 0.1;
     this.dashLight.position.set(0.0, 1.08, -0.55);
     this.modelLoaded = true;
+  }
+
+  /** la goma reventada (trasera derecha): aplastada contra el piso, con un tajo y jirones */
+  private flatTire = new THREE.Group();
+  private buildFlatTire() {
+    const rubber = std({ color: 0x0b0b0b, roughness: 0.97 });
+    // perfil de la goma (radio, ancho) girado alrededor del eje
+    const R = 0.345;
+    const r0 = 0.235;
+    const hw = 0.115;
+    const prof: THREE.Vector2[] = [];
+    const N = 14;
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI;
+      // de la pestaña interna a la externa pasando por la banda de rodamiento
+      prof.push(new THREE.Vector2(r0 + (R - r0) * Math.sin(a) ** 0.6, -Math.cos(a) * hw));
+    }
+    const geo = new THREE.LatheGeometry(prof, 48);
+    // eje de la rueda = X del auto
+    geo.rotateZ(Math.PI / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      // abajo: se aplasta contra el piso y los flancos se abomban
+      const floor = -0.235;
+      if (v.y < -0.12) {
+        const k = Math.min(1, (-0.12 - v.y) / 0.15);
+        v.x *= 1 + 0.7 * k;
+        v.z *= 1 + 0.18 * k;
+      }
+      if (v.y < floor) v.y = floor + (v.y - floor) * 0.15;
+      // arrugas en el flanco
+      v.x += Math.sin(Math.atan2(v.y, v.z) * 9) * 0.006 * (v.y < 0 ? 1 : 0.3);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    geo.computeVertexNormals();
+    const tire = new THREE.Mesh(geo, rubber);
+    tire.castShadow = true;
+    tire.receiveShadow = true;
+    this.flatTire.add(tire);
+    // el tajo en el flanco de afuera: la tela de adentro, clara y deshilachada
+    const cut = new THREE.Shape();
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      pts.push([-0.12 + t * 0.24, Math.sin(t * Math.PI) * 0.03 + (i % 2 ? 0.012 : -0.008)]);
+    }
+    for (let i = 16; i >= 0; i--) {
+      const t = i / 16;
+      pts.push([-0.12 + t * 0.24, -Math.sin(t * Math.PI) * 0.026 + (i % 2 ? -0.01 : 0.006)]);
+    }
+    cut.moveTo(pts[0][0], pts[0][1]);
+    for (const [x, y] of pts.slice(1)) cut.lineTo(x, y);
+    // en el plano del flanco (normal +X), largo a lo largo de la circunferencia
+    const cutGeo = new THREE.ShapeGeometry(cut).rotateY(Math.PI / 2).rotateX(Math.PI / 2);
+    const holder = new THREE.Group();
+    holder.rotation.x = 0.5; // abajo y hacia atrás, donde se ve parado al lado de la rueda
+    const gash = new THREE.Mesh(cutGeo, std({ color: 0x8a7a62, roughness: 1, side: THREE.DoubleSide }));
+    gash.position.set(hw * 1.1, 0, 0.29);
+    gash.scale.set(1, 1.25, 1.15);
+    holder.add(gash);
+    const inner = new THREE.Mesh(cutGeo, new THREE.MeshBasicMaterial({ color: 0x050403 }));
+    inner.scale.set(1, 1.3, 0.6);
+    inner.position.set(hw * 1.1 + 0.002, 0, 0.29);
+    holder.add(inner);
+    this.flatTire.add(holder);
+    // jirones de goma tirados al lado
+    for (const [x, z, ry, w] of [
+      [0.32, 0.25, 0.6, 0.16],
+      [0.45, -0.32, -0.9, 0.11],
+      [0.22, -0.5, 2.1, 0.08],
+    ]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, 0.045), rubber);
+      strip.position.set(x, -0.33, z);
+      strip.rotation.set(0.1, ry, 0.15);
+      this.flatTire.add(strip);
+    }
+    this.flatTire.position.copy(this.flatTireLocal);
+    this.flatTire.visible = false;
+    this.group.add(this.flatTire);
   }
 
   /** 0..1 según qué tan cerca hay un farol prendido */
@@ -478,8 +580,13 @@ export class Car {
     const amp = (dirt ? 0.022 : 0.006) * sp;
     const bump = (Math.sin(this.bumpT * 2.3) * 0.6 + Math.sin(this.bumpT * 5.1 + 1.3) * 0.4) * amp;
     const idle = Math.sin(performance.now() * 0.045) * 0.0012; // motor en ralentí
-    // con la goma reventada: cae la cola y el lado derecho
-    this.group.rotation.set(-this.lurchX * 0.05 + this.flat * 0.012, this.yaw, bump * 0.8 - this.flat * 0.03);
+    // con la goma reventada: cae la cola y el lado derecho (el crique lo levanta de ese lado)
+    this.group.position.y += this.lift;
+    this.rock = Math.max(0, this.rock - dt * 0.4);
+    const rock = this.rock * Math.sin(performance.now() * 0.011) * 0.025;
+    const tilt = this.flat * (1 - Math.min(1, this.lift / 0.08));
+    this.group.rotation.set(-this.lurchX * 0.05 + tilt * 0.012 + rock * 0.3, this.yaw, bump * 0.8 - tilt * 0.03 + this.lift * 0.25 + rock);
+    this.flatTire.visible = this.flat > 0.5 && !this.parked;
     this.doorOpen += (this.doorTarget - this.doorOpen) * Math.min(1, dt * 5);
     this.doorPivot.rotation.y = -1.1 * this.doorOpen;
     this.head.position.y = (this.modelLoaded ? 1.22 : 1.18) + bump + idle;

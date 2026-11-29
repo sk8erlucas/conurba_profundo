@@ -1,8 +1,17 @@
-# Conurba Profundo 3D
+# Conurba Profundo
 
-Juego de terror en primera persona, en el navegador. **the_teacher** (Diego) tiene que cruzar el conurbano profundo de noche para llegar a su casa en el country a jugar al Age con los pibes.
+Juego de terror en primera persona, en el navegador. Son las 23:12 y **the_teacher** (Diego) tiene que cruzar el conurbano profundo de noche para llegar a su casa en el country y jugar al Age con los pibes. El grupo de WhatsApp no para de escribir. Lo que él manda sale cambiado. Y en el costado de la calle hay un tipo de traje haciendo dedo.
 
 > 🎧 Jugá con auriculares, solo y a oscuras.
+
+Hecho con three.js, Preact y TypeScript. Juego gratis, hecho por fans, sin fines comerciales.
+
+## Qué se puede jugar
+
+1. **El semáforo**: rojo eterno, el celular vibra en el asiento de al lado y el grupo te pregunta dónde estás.
+2. **El tipo haciendo dedo**: aparece en el espejo, el camino da la vuelta sobre sí mismo y la única forma de salir es frenar al lado de él. Se sube atrás.
+3. **La rueda**: revienta una goma en un descampado. Hay que bajarse, con la linterna del celular, y cambiarla: el baúl, las tuercas, el crique… y lo que pasa mientras tanto.
+4. **La casa**: llegás. La notebook, el chat de amigos y el Age.
 
 ## Correrlo
 
@@ -15,23 +24,21 @@ Abrí http://localhost:5173 y apretá **Arrancar**.
 
 | Control | Acción |
 |---|---|
-| **W** | Avanzar (el auto dobla solo y sigue el camino) |
-| **S** | Frenar / retroceder |
+| **W / S** | Manejar: avanzar (el auto dobla solo) / frenar y retroceder |
 | **Mouse** | Mirar |
-| **Click** | Usar: agarrar el celular, pantalla del GPS, luces, radio, bocina |
-| **Con el celular en la mano** | El mouse mueve el dedo · **Click** toca · **Backspace** atrás · **1-2-3** respuestas rápidas · **Click derecho** guardar (mientras lo usás no se puede manejar) |
+| **Click** | Usar: celular, pantalla del GPS, luces, radio, bocina, puertas |
+| **Mantener click** | Acciones largas (aflojar tuercas, levantar el auto) |
+| **Con el celular en la mano** | El mouse mueve el dedo · **Click** toca · **Backspace** atrás · **1-2-3** respuestas rápidas · **Click derecho** guardar |
+| **A pie** | **WASD** caminar · **Shift** correr · **F** linterna del celular |
 | **Esc** | Pausa |
-
-## Estado
-
-Prototipo de las **escenas 1 (el semáforo) y 2 (el tipo haciendo dedo)**. Arte procedural, sin modelos externos todavía. Ver el plan en [plan/](plan/README.md).
 
 ## Stack
 
-- [Three.js](https://threejs.org) (WebGL) + post-proceso (bloom, grano, viñeta, aberración)
+- [three.js](https://threejs.org) (WebGL) con post-proceso propio (bloom, grano, viñeta, aberración)
 - [Preact](https://preactjs.com) + Signals para la interfaz encima del 3D
 - [Vite](https://vite.dev) + TypeScript
-- Audio 100% sintetizado con Web Audio API (paneo HRTF 3D). Voz del GPS con `speechSynthesis`.
+- Web Audio API: casi todo el sonido es sintetizado y espacializado (HRTF); pasos, puertas y lluvia son grabaciones de Freesound
+- Voces generadas con ElevenLabs (`tools/gen_voices.py`, la clave va en `.env.local`, fuera de git)
 
 ## Estructura
 
@@ -39,21 +46,48 @@ Prototipo de las **escenas 1 (el semáforo) y 2 (el tipo haciendo dedo)**. Arte 
 src/
   main.tsx            arranque
   game/
-    Game.ts           loop, render, interacción (raycast desde la mira)
-    story.ts          guion: semáforo + chat, sin señal, espejo, bucle, acompañante
-    lines.ts          todas las líneas habladas (guion para ElevenLabs)
-    hitchhiker.ts     el tipo que hace dedo (parado y sentado)
-    car.ts            auto en primera persona sobre rieles + espejo retrovisor real
-    phone.ts          celular 3D: inicio, chats, fotos, mapas, ajustes (linterna); dedo/cursor
-    gps.ts            pantalla táctil con mapa + voz + recálculo
+    Game.ts           loop, render, interacción (raycast desde la mira), manejar / caminar / sentarse
+    story.ts          el guion: semáforo, chat, el tipo, el bucle, la rueda, la casa
+    lines.ts          todas las líneas habladas (de acá sale plan/06-guion-voces.md)
+    hitchhiker.ts     el tipo de traje
+    car.ts            auto sobre rieles, espejo retrovisor real, puerta, goma reventada, crique
+    tirekit.ts        escena 3: herramientas y zonas del auto
+    phone.ts          celular 3D: chats, fotos, mapas, ajustes, linterna
+    gps.ts            pantalla del auto con mapa y voz
+    walk.ts           caminar en primera persona con colisión
+    home.ts           la casa del final
+    laptop.ts         la notebook: escritorio, chat de amigos y el Age
     world.ts          barrio procedural: casas, calles, postes, cables, semáforo
-    path.ts           recorrido y calles
-    textures.ts       texturas generadas por código (ladrillo hueco, chapa, tierra…)
-    audio.ts          motor, viento, perros, estática, radio, sustos
+    rain.ts           lluvia y relámpagos
+    audio.ts          todo el sonido
     post.ts           efectos de imagen
   ui/                 título, pausa, subtítulos, mira
-plan/                 plan del proyecto, decisiones y fases
+public/
+  models/ voices/ audio/ aoe/
+plan/                 plan del proyecto, decisiones, guion y fases
+tools/                scripts (voces, inspección de modelos)
 ```
+
+## Modo debug
+
+`?debug` arranca sin pantalla de título y expone `window.game` en la consola. Parámetros:
+
+| Parámetro | Qué hace |
+|---|---|
+| `&green` | Directo a manejar |
+| `&s=60` | El auto a 60 m del inicio |
+| `&yaw=0.5&pitch=-0.3` | Hacia dónde mira la cámara (radianes) |
+| `&phone` (`=home`, `=photos`, `=settings`, `=chats`) | Con el celular en la mano; `&cx=270&cy=900` posición del dedo |
+| `&mirror` · `&loop` · `&passenger` | El tipo en el espejo · dentro del bucle · con el tipo sentado atrás |
+| `&stranded` · `&out` | Recién reventada la rueda · ya afuera del auto |
+| `&tire=2&flash` | Parado frente a la goma reventada, con la linterna |
+| `&tirechange=trunk` (`nuts`, `jack`, `swap`, `locked`) | En un paso del cambio de rueda |
+| `&home` · `&house` · `&desk` | Llegando a casa · adentro · en la notebook |
+| `&age` (`=loading`) | El menú del Age en la notebook |
+| `&rain=0.8` · `&exp=1.4` · `&pr=1` | Lluvia · exposición · resolución |
+| `&auto&speed=3` | El juego se juega solo (sin render) y escribe cada cambio de estado en la consola |
+
+Ejemplo: http://localhost:5173/?debug&green&s=120
 
 ## Subir a itch.io
 
@@ -63,21 +97,9 @@ npm run package:itch
 
 Genera `itch/conurba-profundo-web.zip`. Textos, portada y capturas en [itch/](itch/ITCH.md).
 
-## Modo debug (para capturas)
+## Licencias
 
-`?debug` arranca sin pantalla de título. Parámetros extra:
+- **Código**: MIT (ver [LICENSE](LICENSE)).
+- **Assets** (modelos, sonidos, voces, arte del Age): cada uno con su licencia, ver [CREDITS.md](CREDITS.md). Algunos son **no comerciales**.
 
-- `&green` salta directo a manejar
-- `&s=60` pone el auto a 60 m del inicio
-- `&yaw=0.5&pitch=-0.3` hacia dónde mira la cámara (radianes)
-- `&phone` arranca con el celular en la mano
-- `&exp=1.4` exposición
-- `&figure` muestra la silueta
-- `&phone` (o `&phone=home`, `=photos`, `=settings`, `=chats`) con el celular en la mano; `&cx=270&cy=900` posición del dedo
-- `&mirror` el tipo recién aparecido en el espejo · `&mirrorcam` ver lo que ve la cámara del espejo
-- `&loop` dentro del bucle · `&passenger` con el tipo sentado al lado
-- `&auto&speed=3` el juego se juega solo (sin render) y escribe en la consola cada cambio de estado: sirve para probar que la historia corre de punta a punta
-
-Voces: poné `public/voices/<id>.mp3` (ids en `src/game/lines.ts`) y se reproducen solas.
-
-Ejemplo: http://localhost:5173/?debug&green&s=120
+Age of Empires II: Definitive Edition © Microsoft Corporation. Conurba Profundo was created under Microsoft's "[Game Content Usage Rules](https://www.xbox.com/en-US/developers/rules)" using assets from Age of Empires II: Definitive Edition, and it is not endorsed by or affiliated with Microsoft.

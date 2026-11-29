@@ -86,7 +86,7 @@ Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la an
 - [x] Cliffhanger: revienta la rueda
 - [x] `plan/06-guion-voces.md` generado desde `lines.ts` (formato `[[emoción]] texto`)
 - [x] Primera voz de ElevenLabs en el juego (`diego_rojo_1`)
-- [ ] Sacar los logos de la marca de las texturas del auto (volante, parrilla)
+- [x] ~~Sacar los logos de la marca~~: se quedan (juego no comercial)
 - [ ] Generar el resto de las voces
 
 ## Fase 2e: Correcciones del 3º playtest + optimización
@@ -119,6 +119,20 @@ Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la an
 - [x] `tools/gen_voices.py`: genera las voces que faltan con la API de ElevenLabs (clave en `.env.local`, fuera de git)
 - [ ] Generar las voces: **la cuenta free no permite voces de la biblioteca por API** (ver [05-voces-elevenlabs.md](05-voces-elevenlabs.md))
 - Atajos de prueba: `?debug&passenger` (el tipo camina y sube), `?debug&stranded` (recién reventada), `?debug&out` (ya afuera)
+
+
+## Fase 2g: Escena 3 (la rueda), 4º playtest y repo público (2026-11-29)
+- [x] Semáforo más corto: **dos respuestas y pasa a verde**. El resto de la charla entra manejando (notificaciones en el celular + subtítulo) y el chiste de China pasó al chat de la notebook
+- [x] Al bajarse, **Diego agarra el celular** del asiento (se ve) y lo lleva en la mano: abajo a la derecha, con la pantalla de la linterna; la luz sale del celular
+- [x] Gomas mate (ya no reflejan la linterna) y **goma reventada visible**: aplastada, abombada, con un tajo y jirones
+- [x] Pasos, puertas y lluvia con **grabaciones de Freesound** (ver CREDITS.md)
+- [x] 13 voces nuevas incorporadas (y `diego_gasoil` regrabada)
+- [x] **Arte oficial del Age** en la notebook: ícono, pantalla de carga y menú (Game Content Usage Rules). Si se pone `public/aoe/theme.mp3`, suena el tema oficial
+- [x] **Escena 3 jugable**: baúl (con el saco del tipo) → 4 tuercas (cada una, un parpadeo y la figura más cerca en la calle) → crique (el auto se balancea, hay alguien sentado atrás) → auxilio → "Vos" manda una foto tuya de espaldas, Gasoil: *"diego no te des vuelta"* → pasos y respiración atrás (si te das vuelta está a un metro; si no, te habla al oído) → apagón → las trabas suben y bajan → arriba del auto, **golpes desde el baúl**
+- [x] La radio se prende sola al bajarse
+- [x] README, LICENSE (MIT para el código) y repo público
+- [ ] Voces nuevas de la escena 3 (ver ⬜ en `06-guion-voces.md`)
+- [ ] Escena 4: el baúl
 
 ## Fase 2d: Escena 3, la rueda (ver [03-guion-y-escenas.md](03-guion-y-escenas.md#escena-3-la-rueda-pinchada-plan))
 - [x] Responder D-29 a D-32 (una figura, lineal, un final, el baúl abre la escena 4)

@@ -11,12 +11,15 @@ import { Story, HITCH_S } from './story';
 import { Walker } from './walk';
 import { Rain } from './rain';
 import { Home } from './home';
+import { TireKit } from './tirekit';
 import { screen, hint, fade, aiming } from '../ui/store';
 
 export interface Interactable {
   object: THREE.Object3D;
   hint: (hit: THREE.Intersection) => string | null;
   click: (hit: THREE.Intersection) => void;
+  /** mantener el click apuntando (cada frame, con dt) */
+  hold?: (dt: number) => void;
 }
 
 const params = new URLSearchParams(location.search);
@@ -53,6 +56,8 @@ export class Game {
   rain: Rain;
   /** la casa de Diego (el final) */
   home: Home;
+  /** escena 3: herramientas y zonas para cambiar la rueda */
+  kit: TireKit;
   /** 'car' = sentado manejando · 'walk' = a pie · 'desk' = sentado frente a la notebook */
   mode: 'car' | 'walk' | 'desk' = 'car';
   private fovTarget = 72;
@@ -97,6 +102,7 @@ export class Game {
     this.car = new Car(this.camera, this.path);
     this.scene.add(this.car.group);
     this.phone = new Phone(this.car.phoneRest, this.camera);
+    this.kit = new TireKit(this.car.group, this.car.flatTireLocal);
     this.gps = new GPS(this.path);
     this.car.setScreenTexture(this.gps.texture);
     this.post = new Post(this.renderer, this.scene, this.camera);
@@ -122,7 +128,10 @@ export class Game {
       this.post.setSize(innerWidth, innerHeight);
     });
 
-    if (DEBUG) this.applyDebug();
+    if (DEBUG) {
+      (window as any).game = this; // para probar desde la consola
+      this.applyDebug();
+    }
     if (params.has('bench')) {
       // mide cuánto tarda un cuadro (update + espejo + render), sin depender de requestAnimationFrame
       const N = 40;
@@ -198,6 +207,18 @@ export class Game {
         this.story.getOut();
       },
     });
+    for (const [zone, object] of [
+      ['trunk', this.kit.trunkZone],
+      ['tire', this.kit.tireZone],
+      ['door', this.kit.doorZone],
+    ] as const) {
+      this.interactables.push({
+        object,
+        hint: () => (this.mode === 'walk' ? this.story.tireHint(zone) : null),
+        click: () => this.story.tireClick(zone),
+        hold: zone === 'tire' ? (dt) => this.story.tireHold(dt) : undefined,
+      });
+    }
     this.interactables.push({
       object: car.hornHub,
       hint: () => 'Bocina',
@@ -259,6 +280,8 @@ export class Game {
     walker.enter(this.camera, pos, yaw ?? car.yaw + Math.PI + 0.3, -0.15);
     walker.colliders = car.colliders();
     this.mode = 'walk';
+    // el celular se baja en la mano (con la linterna a mano)
+    this.phone.holdLow();
     if (bounds) {
       walker.bounds = bounds;
       return;
@@ -278,6 +301,20 @@ export class Game {
     this.walkPrev.copy(walker.body.position);
   }
 
+  /** vuelve a subirse al auto (después de cambiar la rueda) */
+  enterCar() {
+    const { car, walker, phone, audio } = this;
+    walker.leave();
+    car.head.add(this.camera);
+    this.camera.position.set(0, 0, 0);
+    this.camera.rotation.set(0, 0, 0);
+    car.lookYaw = 0;
+    car.lookPitch = -0.05;
+    this.mode = 'car';
+    phone.putDown();
+    audio.outside = false;
+  }
+
   /** llegada a casa: el auto estacionado en la entrada, sano, y la cámara de vuelta al volante */
   arriveHome() {
     const { car, walker, home, audio } = this;
@@ -293,6 +330,8 @@ export class Game {
     this.story.lockDrive = true;
     if (this.mode !== 'car') {
       walker.leave();
+      this.phone.group.visible = true;
+      this.phone.putDown();
       car.head.add(this.camera);
       this.camera.position.set(0, 0, 0);
       this.camera.rotation.set(0, 0, 0);
@@ -306,6 +345,10 @@ export class Game {
   sitDown() {
     const { seat } = this.home;
     this.walker.sit(seat.pos, seat.yaw, seat.pitch, seat.eye);
+    // el celular queda en el escritorio
+    if (this.walker.flashOn) this.walker.toggleFlashlight();
+    this.phone.setLamp(false);
+    this.phone.group.visible = false;
     this.mode = 'desk';
     this.fovTarget = 36;
   }
@@ -362,9 +405,27 @@ export class Game {
       // directo afuera, al lado del auto (para probar caminar)
       this.story.debugOut();
     }
+    if (params.has('tire')) {
+      // parado frente a la rueda reventada (para capturas): &tire=distancia
+      const d = Number(params.get('tire') || 2);
+      const place = () => {
+        if (this.mode !== 'walk') return void setTimeout(place, 200);
+        this.car.group.updateMatrixWorld(true);
+        const t = this.car.group.localToWorld(this.car.flatTireLocal.clone());
+        const from = this.car.group.localToWorld(this.car.flatTireLocal.clone().add(new THREE.Vector3(d, 0, d * 0.35)));
+        this.walker.body.position.copy(from).setY(0);
+        this.walker.yaw = Math.atan2(-(t.x - from.x), -(t.z - from.z));
+        this.walker.pitch = n('pitch') ?? -0.45;
+        if (params.has('flash')) this.phone.setLamp(this.walker.toggleFlashlight());
+      };
+      place();
+    }
+    if (params.has('tirechange')) this.story.debugTire(params.get('tirechange') || 'trunk');
     if (params.has('home')) this.story.debugHome();
     if (params.has('house')) this.story.debugHouse();
     if (params.has('desk')) this.story.debugDesk();
+    // la pantalla del Age abierta (&age) o cargando (&age=loading)
+    if (params.has('age')) this.home.laptop.view = params.get('age') === 'loading' ? 'loading' : 'age';
     if (params.has('seated')) {
       this.story.skipToDrive();
       this.story.hitch.board();
@@ -486,12 +547,12 @@ export class Game {
       return;
     }
 
-    this.interact(1.6);
+    this.interact(1.6, dt);
     input.endFrame();
   }
 
   /** interacción: rayo desde el centro de la pantalla */
-  private interact(far: number) {
+  private interact(far: number, dt = 0) {
     this.raycaster.setFromCamera(this.center, this.camera);
     this.raycaster.far = far;
     const hits = this.raycaster.intersectObjects(
@@ -499,6 +560,7 @@ export class Game {
       true,
     );
     let text = '';
+    let holding = false;
     const hit = hits[0];
     const it = hit?.object.userData.interactable as Interactable | undefined;
     if (hit && it) {
@@ -506,8 +568,13 @@ export class Game {
       if (h) {
         text = h;
         if (this.input.clicked) it.click(hit);
+        if (it.hold && this.input.held) {
+          it.hold(dt);
+          holding = true;
+        }
       }
     }
+    if (!holding) this.story.tireRelease();
     hint.value = text;
   }
 
@@ -532,16 +599,16 @@ export class Game {
       walker.update(dt, input);
       if (input.pressed.has('KeyF')) {
         audio.click();
-        walker.toggleFlashlight();
+        phone.setLamp(walker.toggleFlashlight());
       }
-      this.interact(2.2);
+      this.interact(2.2, dt);
     }
     // acercar la vista a la pantalla al sentarse
     if (Math.abs(this.camera.fov - this.fovTarget) > 0.05) {
       this.camera.fov += (this.fovTarget - this.camera.fov) * Math.min(1, dt * 2.5);
       this.camera.updateProjectionMatrix();
     }
-    phone.update(dt);
+    if (phone.update(dt)) audio.buzz();
     gps.update(dt, car.s, 0, car.yaw);
     world.update(dt, this.time, walker.body.position);
     story.update(dt);

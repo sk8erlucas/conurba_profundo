@@ -201,6 +201,25 @@ export class Hitchhiker {
     return Math.abs(d) < 0.05;
   }
 
+  /** aparece parado en `pos` (visible de frente), con una luz pálida encima */
+  placeAt(pos: THREE.Vector3, yaw: number, light = 14) {
+    this.walkTo = null;
+    this.seated.visible = false;
+    this.standing.position.copy(pos).setY(0);
+    this.standing.rotation.y = yaw;
+    this.standing.visible = true;
+    this.setMirrorOnly(false);
+    this.lamp.position.copy(pos).setY(3.6);
+    this.lamp.intensity = light;
+  }
+
+  hide() {
+    this.standing.visible = false;
+    this.seated.visible = false;
+    this.lamp.intensity = 0;
+    this.twitch = 0;
+  }
+
   board() {
     this.standing.visible = false;
     this.lamp.intensity = 6;

@@ -31,7 +31,9 @@ type View =
   | { kind: 'photos' }
   | { kind: 'photo'; i: number }
   | { kind: 'maps' }
-  | { kind: 'settings' };
+  | { kind: 'settings' }
+  /** caminando: la linterna (pantalla grande, se usa con F) */
+  | { kind: 'torch' };
 
 interface Btn {
   x: number;
@@ -159,7 +161,8 @@ const PHOTOS: { title: string; date: string; draw: (g: CanvasRenderingContext2D,
   },
 ];
 
-type PhoneState = 'rest' | 'up' | 'hand' | 'down';
+/** 'low' = en la mano mientras caminás (abajo a la derecha, con la linterna) */
+type PhoneState = 'rest' | 'up' | 'hand' | 'down' | 'low';
 
 /**
  * Celular 3D. La pantalla es un canvas 2D usado como textura.
@@ -203,6 +206,12 @@ export class Phone {
   private fromQuat = new THREE.Quaternion();
   private handPos = new THREE.Vector3(0.0, -0.03, -0.175);
   private handQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12, 0, 0));
+  /** caminando: abajo a la derecha, inclinado hacia la cara (se ve la mitad de arriba) */
+  private lowPos = new THREE.Vector3(0.15, -0.18, -0.3);
+  private lowQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.55, 0.22, 0.1));
+  private lowAnim = 1;
+  /** linterna prendida caminando (la luz la pone el que camina; acá solo la pantalla) */
+  lamp = false;
   private dirty = true;
   private vibT = 0;
   private redrawT = 0;
@@ -300,8 +309,29 @@ export class Phone {
     this.dirty = true;
   }
 
+  /** se lo lleva en la mano al bajarse del auto: queda abajo a la derecha de la vista */
+  holdLow() {
+    if (this.state !== 'hand' && this.state !== 'up') this.camera.attach(this.group);
+    this.fromPos.copy(this.group.position);
+    this.fromQuat.copy(this.group.quaternion);
+    this.state = 'low';
+    this.lowAnim = 0;
+    this.screenOn = true;
+    this.notification = null;
+    this.history = [];
+    this.view = { kind: 'torch' };
+    this.dirty = true;
+  }
+
+  setLamp(on: boolean) {
+    this.lamp = on;
+    this.dirty = true;
+  }
+
   putDown() {
-    if (!this.inHand) return;
+    if (!this.inHand && this.state !== 'low') return;
+    this.lamp = false;
+    if (this.state === 'low') this.view = { kind: 'lock' };
     this.rest.attach(this.group);
     this.fromPos.copy(this.group.position);
     this.fromQuat.copy(this.group.quaternion);
@@ -368,7 +398,11 @@ export class Phone {
     if (!this.isViewing(chatId)) {
       c.unread++;
       this.screenOn = true;
-      if (this.state === 'rest' || this.state === 'down') {
+      if (this.state === 'low') {
+        this.notification = { chatId, from, text, count: (this.notification?.count ?? 0) + 1 };
+        this.vibrating = true;
+        this.vibT = 0;
+      } else if (this.state === 'rest' || this.state === 'down') {
         this.view = { kind: 'lock' };
         this.notification = { chatId, from, text, count: (this.notification?.count ?? 0) + 1 };
         this.vibrating = true;
@@ -443,6 +477,21 @@ export class Phone {
         this.group.quaternion.slerpQuaternions(this.fromQuat, new THREE.Quaternion(), k);
         if (this.anim >= 1) this.state = 'rest';
       }
+    } else if (this.state === 'low') {
+      this.lowAnim = Math.min(1, this.lowAnim + dt / 0.5);
+      const k = smooth(this.lowAnim);
+      const t = performance.now() * 0.001;
+      this.group.position.lerpVectors(this.fromPos, this.lowPos, k);
+      this.group.position.y += Math.sin(t * 1.7) * 0.002 * k;
+      this.group.quaternion.slerpQuaternions(this.fromQuat, this.lowQuat, k);
+      if (this.vibrating) {
+        const prev = this.vibT;
+        this.vibT += dt;
+        const cycle = this.vibT % 2.6;
+        if (prev % 2.6 > cycle || prev === 0) pulse = true;
+        if (cycle < 0.35 || (cycle > 0.5 && cycle < 0.85)) this.group.position.x += (Math.random() - 0.5) * 0.004;
+        if (this.vibT > 5.2) this.vibrating = false;
+      }
     } else if (this.state === 'hand') {
       const t = performance.now() * 0.001;
       this.group.position.set(this.handPos.x + Math.sin(t * 1.3) * 0.0012, this.handPos.y + Math.sin(t * 1.9) * 0.0015, this.handPos.z);
@@ -475,9 +524,11 @@ export class Phone {
     let bright = this.screenOn ? 0.85 : 0;
     if (microOn) bright *= 0.45 + Math.random() * 0.6;
     this.mat.color.setScalar(bright);
-    this.glow.intensity = this.screenOn ? (this.inHand ? 0.3 : 0.08) * (microOn ? 0.5 : 1) : 0;
+    const low = this.state === 'low';
+    this.glow.intensity = this.screenOn ? (this.inHand ? 0.3 : low ? (this.lamp ? 0.22 : 0.12) : 0.08) * (microOn ? 0.5 : 1) : 0;
     this.torch.intensity = 60;
-    if (this.torch.visible !== this.flashlight) this.torch.visible = this.flashlight;
+    const torchOn = this.flashlight && !low;
+    if (this.torch.visible !== torchOn) this.torch.visible = torchOn;
 
     // redibujar (y subir la textura a la GPU) SOLO si cambió algo
     this.redrawT -= dt;
@@ -517,6 +568,7 @@ export class Phone {
       else if (v.kind === 'photos') this.drawPhotos();
       else if (v.kind === 'photo') this.drawPhoto(v.i);
       else if (v.kind === 'maps') this.drawMaps();
+      else if (v.kind === 'torch') this.drawTorch();
       else this.drawSettings();
       if (this.state === 'hand') this.drawCursor();
     }
@@ -978,6 +1030,71 @@ export class Phone {
       g.fillRect(36, y + 99, W - 36, 1);
       y += 100;
     }
+  }
+
+  /** caminando: la linterna ocupa la pantalla; arriba, la última notificación */
+  private drawTorch() {
+    const g = this.g;
+    const on = this.lamp;
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, on ? '#2a3140' : '#14121e');
+    grad.addColorStop(1, on ? '#10141c' : '#05040a');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, W, H);
+    this.statusBar();
+    g.textAlign = 'center';
+    g.fillStyle = '#e9edef';
+    g.font = `200 110px ${FONT}`;
+    g.fillText(this.clock, W / 2, 210);
+    const n = this.notification;
+    if (n) {
+      g.fillStyle = 'rgba(60,60,72,0.9)';
+      this.rr(26, 250, W - 52, 150, 26);
+      g.fill();
+      g.textAlign = 'left';
+      g.fillStyle = '#fff';
+      g.font = `600 26px ${FONT}`;
+      g.fillText(this.chats[n.chatId].name, 50, 300);
+      g.font = `400 25px ${FONT}`;
+      g.fillStyle = '#d0d0d8';
+      const lines = this.wrap(`${n.from}: ${n.text}`, W - 110);
+      lines.slice(0, 2).forEach((l, i) => g.fillText(l, 50, 340 + i * 32));
+      g.textAlign = 'center';
+    }
+    // botón grande de la linterna
+    const cx = W / 2;
+    const cy = 700;
+    if (on) {
+      const halo = g.createRadialGradient(cx, cy, 60, cx, cy, 240);
+      halo.addColorStop(0, 'rgba(255,255,255,0.35)');
+      halo.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = halo;
+      g.fillRect(0, cy - 260, W, 520);
+    }
+    g.fillStyle = on ? '#f4f6ff' : 'rgba(255,255,255,0.16)';
+    g.beginPath();
+    g.arc(cx, cy, 120, 0, Math.PI * 2);
+    g.fill();
+    // ícono: linterna (cabeza ancha, cuerpo y botón)
+    g.fillStyle = on ? '#1b2230' : '#e9edef';
+    g.beginPath();
+    g.moveTo(cx - 42, cy - 70);
+    g.lineTo(cx + 42, cy - 70);
+    g.lineTo(cx + 26, cy - 30);
+    g.lineTo(cx - 26, cy - 30);
+    g.closePath();
+    g.fill();
+    this.rr(cx - 24, cy - 26, 48, 100, 10);
+    g.fill();
+    g.fillStyle = on ? '#f4f6ff' : '#2a2838';
+    this.rr(cx - 7, cy - 4, 14, 26, 6);
+    g.fill();
+    g.fillStyle = '#e9edef';
+    g.font = `500 34px ${FONT}`;
+    g.fillText(on ? 'Linterna encendida' : 'Linterna', cx, cy + 190);
+    g.fillStyle = '#8696a0';
+    g.font = `400 26px ${FONT}`;
+    g.fillText(`${this.battery}% de batería · F`, cx, cy + 232);
   }
 
   private drawCursor() {

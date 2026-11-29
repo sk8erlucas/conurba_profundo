@@ -119,9 +119,9 @@ Son amigos reales con el nombre cambiado un poco. Patrón: **el profe → the_te
 - [ ] ¿Dominio propio? (ej. conurbaprofundo.com.ar)
 
 ### D-17 · Repo
-- [x] **Privado por ahora; en algún momento se hace público** (open source)
-  - [ ] Antes de abrirlo: revisar que no haya secretos, que CREDITS.md esté completo y elegir licencia del código (ej. MIT)
-  - [ ] Revisar licencias de assets: los CC-BY se pueden redistribuir con crédito; las voces de ElevenLabs según su plan
+- [x] **Público desde el 2026-11-29** (open source)
+  - [x] Antes de abrirlo: sin secretos en el historial, CREDITS.md completo, código MIT
+  - [x] Licencias de assets: los CC-BY se redistribuyen con crédito; las voces de ElevenLabs según su plan; el Age bajo las Game Content Usage Rules
   - [ ] Subir los modelos originales o dejar los links de Sketchfab (hoy `assets-src/models/*.glb` está ignorado)
 
 ### D-18 · Plataformas

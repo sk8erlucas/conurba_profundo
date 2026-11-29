@@ -18,6 +18,14 @@ const ICONS: Icon[] = [
   { id: 'notas', label: 'notas 3ro B.xlsx', x: 28, y: 244 },
   { id: 'papelera', label: 'Papelera', x: 28, y: 354 },
 ];
+/** arte oficial de Age of Empires II: DE (Game Content Usage Rules de Microsoft, ver CREDITS.md) */
+const img = (name: string, onload: () => void) => {
+  const i = new Image();
+  i.onload = onload;
+  i.src = `${import.meta.env.BASE_URL}aoe/${name}`;
+  return i;
+};
+
 const ICON_W = 96;
 const ICON_H = 96;
 
@@ -42,6 +50,14 @@ export class Laptop {
   private hover: Icon['id'] | null = null;
   /** ya se puede abrir el Age */
   ageEnabled = false;
+  private art = {
+    hero: img('hero.jpg', () => (this.dirty = true)),
+    logo: img('logo.png', () => (this.dirty = true)),
+    icon: img('icon.png', () => (this.dirty = true)),
+  };
+  private ok(i: HTMLImageElement) {
+    return i.complete && i.naturalWidth > 0;
+  }
 
   constructor() {
     this.canvas.width = W;
@@ -181,23 +197,9 @@ export class Laptop {
     }
     const cx = ic.x + ICON_W / 2;
     const top = ic.y + 8;
-    if (ic.id === 'age') {
-      // castillito propio: piedra gris con un estandarte dorado
-      g.fillStyle = '#5b4a2e';
-      g.fillRect(cx - 26, top, 52, 52);
-      g.fillStyle = '#9a9488';
-      g.fillRect(cx - 20, top + 18, 40, 30);
-      g.fillRect(cx - 24, top + 10, 12, 38);
-      g.fillRect(cx + 12, top + 10, 12, 38);
-      for (const x of [-24, -18, 12, 18]) g.fillRect(cx + x, top + 5, 4, 6);
-      g.fillStyle = '#2b2218';
-      g.fillRect(cx - 5, top + 34, 10, 14);
-      g.fillStyle = '#e0b040';
-      g.fillRect(cx - 1, top + 2, 2, 16);
-      g.fillRect(cx + 1, top + 3, 10, 7);
-      g.strokeStyle = '#e0b040';
-      g.lineWidth = 2;
-      g.strokeRect(cx - 26, top, 52, 52);
+    if (ic.id === 'age' && this.ok(this.art.icon)) {
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(this.art.icon, cx - 28, top, 56, 56);
     } else if (ic.id === 'steam') {
       g.fillStyle = '#1b2838';
       g.beginPath();
@@ -329,7 +331,15 @@ export class Laptop {
     return out;
   }
 
-  private title(g: CanvasRenderingContext2D, y: number, glow: number) {
+  private title(g: CanvasRenderingContext2D, y: number, glow: number, w = 420, x = W / 2) {
+    if (this.ok(this.art.logo)) {
+      const h = (w * 360) / 640;
+      g.shadowColor = `rgba(255,190,80,${glow * 0.5})`;
+      g.shadowBlur = glow * 24;
+      g.drawImage(this.art.logo, x - w / 2, y - h / 2, w, h);
+      g.shadowBlur = 0;
+      return;
+    }
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.font = 'bold 68px Georgia, "Times New Roman", serif';
@@ -365,46 +375,46 @@ export class Laptop {
     g.textAlign = 'left';
   }
 
+  /** menú principal, como el del juego: el arte oficial de fondo, el logo arriba y los botones */
   private drawAge(g: CanvasRenderingContext2D) {
-    // piedra oscura con viñeta y un castillo recortado contra el atardecer
-    const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#1a0f08');
-    bg.addColorStop(0.55, '#4a2a12');
-    bg.addColorStop(1, '#120a05');
-    g.fillStyle = bg;
+    g.fillStyle = '#0d0c0b';
     g.fillRect(0, 0, W, H);
-    g.fillStyle = 'rgba(255,170,70,0.18)';
-    g.beginPath();
-    g.arc(W * 0.72, H * 0.52, 90, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#0c0705';
-    g.beginPath();
-    g.moveTo(0, H);
-    g.lineTo(0, H * 0.7);
-    for (const [x, y] of [
-      [0.12, 0.7], [0.12, 0.6], [0.15, 0.6], [0.15, 0.56], [0.17, 0.56], [0.17, 0.6], [0.2, 0.6], [0.2, 0.66],
-      [0.3, 0.66], [0.3, 0.5], [0.32, 0.5], [0.32, 0.47], [0.34, 0.47], [0.34, 0.5], [0.36, 0.5], [0.36, 0.66],
-      [0.5, 0.68], [0.75, 0.66], [1, 0.72],
-    ])
-      g.lineTo(x * W, y * H);
-    g.lineTo(W, H);
-    g.fill();
+    const a = Math.min(1, this.ageT / 1.2);
+    g.globalAlpha = a;
+    if (this.ok(this.art.hero)) {
+      // un zoom lentísimo sobre el arte
+      const z = 1 + Math.min(this.ageT, 30) * 0.004;
+      g.drawImage(this.art.hero, W / 2 - (W * z) / 2, H / 2 - (H * z) / 2, W * z, H * z);
+    }
+    // oscurece abajo para que se lean los botones
+    const sh = g.createLinearGradient(0, H * 0.45, 0, H);
+    sh.addColorStop(0, 'rgba(0,0,0,0)');
+    sh.addColorStop(1, 'rgba(0,0,0,0.85)');
+    g.fillStyle = sh;
+    g.fillRect(0, 0, W, H);
     const glow = 0.5 + Math.sin(this.ageT * 1.6) * 0.5;
-    g.globalAlpha = Math.min(1, this.ageT / 1.2);
-    this.title(g, 120, glow);
-    // menú
-    const items = ['Un jugador', 'Multijugador', 'Aprender a jugar', 'Opciones', 'Salir'];
+    this.title(g, 74, glow * 0.6, 240, 150);
+    // botones (piedra oscura con borde dorado, como en el juego)
+    const items = ['Un jugador', 'Multijugador', 'Aprender a jugar', 'Campañas', 'Opciones', 'Salir'];
+    const bw = 240;
+    const bh = 40;
     items.forEach((t, i) => {
-      const by = 230 + i * 62;
-      g.fillStyle = 'rgba(30,18,8,0.85)';
-      g.fillRect(W / 2 - 150, by, 300, 46);
-      g.strokeStyle = '#a07a38';
+      const bx = i < 3 ? W / 2 - bw - 12 : W / 2 + 12;
+      const by = 470 + (i % 3) * 50;
+      const hov = i === 1;
+      const gr = g.createLinearGradient(0, by, 0, by + bh);
+      gr.addColorStop(0, hov ? '#4a3418' : '#2a2219');
+      gr.addColorStop(1, hov ? '#2d1d0a' : '#15110c');
+      g.fillStyle = gr;
+      g.fillRect(bx, by, bw, bh);
+      g.strokeStyle = hov ? '#f0c96a' : '#9c7a3c';
       g.lineWidth = 2;
-      g.strokeRect(W / 2 - 150, by, 300, 46);
-      g.fillStyle = i === 1 ? '#ffe9a8' : '#d9c08a';
-      g.font = '22px Georgia, serif';
+      g.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+      g.fillStyle = hov ? '#fff1c4' : '#e2cc96';
+      g.font = '20px Georgia, "Times New Roman", serif';
       g.textAlign = 'center';
-      g.fillText(t, W / 2, by + 24);
+      g.textBaseline = 'middle';
+      g.fillText(t, bx + bw / 2, by + bh / 2 + 1);
     });
     g.globalAlpha = 1;
     g.textAlign = 'left';

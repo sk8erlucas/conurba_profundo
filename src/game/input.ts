@@ -6,6 +6,8 @@ export class Input {
   mouseDY = 0;
   wheel = 0;
   clicked = false;
+  /** click izquierdo mantenido */
+  held = false;
   rightClicked = false;
   locked = false;
 
@@ -18,7 +20,10 @@ export class Input {
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('blur', () => {
+      this.keys.clear();
+      this.held = false;
+    });
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
       this.mouseDX += e.movementX;
@@ -26,8 +31,11 @@ export class Input {
     });
     document.addEventListener('mousedown', (e) => {
       if (!this.locked) return;
-      if (e.button === 0) this.clicked = true;
+      if (e.button === 0) this.clicked = this.held = true;
       if (e.button === 2) this.rightClicked = true;
+    });
+    document.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.held = false;
     });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener(

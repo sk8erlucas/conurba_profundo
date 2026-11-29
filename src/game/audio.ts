@@ -48,6 +48,37 @@ export class AudioSys {
     this.startWind();
     for (const p of humPositions) this.hum(p);
     this.started = true;
+    this.loadSamples();
+  }
+
+  // ---------- grabaciones (public/audio, ver CREDITS.md) ----------
+  private samples: Record<string, AudioBuffer> = {};
+  private async loadSamples() {
+    await Promise.all(
+      ['steps', 'door_open', 'door_close', 'rain'].map(async (n) => {
+        try {
+          const r = await fetch(`${import.meta.env.BASE_URL}audio/${n}.mp3`);
+          if (!r.ok) return;
+          this.samples[n] = await this.ctx.decodeAudioData(await r.arrayBuffer());
+        } catch {
+          /* si falla queda el sintetizado */
+        }
+      }),
+    );
+  }
+
+  /** reproduce una grabación (o un pedazo) hacia `dest` */
+  private play(name: string, dest: AudioNode, gain: number, rate = 1, offset = 0, dur?: number) {
+    const buf = this.samples[name];
+    if (!buf) return false;
+    const s = this.ctx.createBufferSource();
+    s.buffer = buf;
+    s.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = gain;
+    s.connect(g).connect(dest);
+    s.start(this.ctx.currentTime, offset, dur);
+    return true;
   }
 
   private impulse(seconds: number, decay: number) {
@@ -408,6 +439,10 @@ export class AudioSys {
     const out = pos ? this.panner(pos, 2.5) : null;
     if (out) out.connect(this.master);
     const dest = out ?? this.master;
+    if (this.play(close ? 'door_close' : 'door_open', dest, close ? 1.1 : 0.9, 0.95 + Math.random() * 0.1)) {
+      if (close) this.thump();
+      return;
+    }
     if (!close) {
       const o = c.createOscillator();
       o.type = 'sawtooth';
@@ -442,6 +477,17 @@ export class AudioSys {
   step(pos?: THREE.Vector3, level = 0.16) {
     const c = this.ctx;
     const t = c.currentTime;
+    if (this.samples.steps) {
+      // grabación: 10 pasos en ripio de 0,6 s cada uno, uno al azar con un poco de variación
+      let dest: AudioNode = this.master;
+      if (pos) {
+        dest = this.panner(pos, 1.2);
+        dest.connect(this.master);
+      }
+      const i = Math.floor(Math.random() * 10);
+      this.play('steps', dest, level * 4.2 * (0.8 + Math.random() * 0.4), 0.9 + Math.random() * 0.2, i * 0.6, 0.58);
+      return;
+    }
     const s = this.src(this.white);
     const bp = c.createBiquadFilter();
     bp.type = 'bandpass';
@@ -461,6 +507,115 @@ export class AudioSys {
     s.connect(hp).connect(g2).connect(dest);
     s.start(t, Math.random() * 2);
     s.stop(t + 0.3);
+  }
+
+  /** salida al mundo: en 3D si hay posición */
+  private out(pos?: THREE.Vector3, ref = 1.5) {
+    if (!pos) return this.master as AudioNode;
+    const p = this.panner(pos, ref);
+    p.connect(this.master);
+    return p;
+  }
+
+  /** llave cruz / crique: un "clac" metálico corto (con chirrido si `squeal`) */
+  ratchet(pos?: THREE.Vector3, squeal = false) {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const dest = this.out(pos);
+    const s = this.src(this.white);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2600 + Math.random() * 1400;
+    bp.Q.value = 6;
+    const g = c.createGain();
+    this.env(g, t, 0.35, 0.002, 0.05);
+    s.connect(bp).connect(g).connect(dest);
+    s.start(t, Math.random() * 2);
+    s.stop(t + 0.1);
+    if (squeal) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(1300 + Math.random() * 300, t);
+      o.frequency.linearRampToValueAtTime(900, t + 0.35);
+      const f = c.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 1800;
+      f.Q.value = 10;
+      const g2 = c.createGain();
+      this.env(g2, t, 0.03, 0.05, 0.3);
+      o.connect(f).connect(g2).connect(dest);
+      o.start(t);
+      o.stop(t + 0.4);
+    }
+  }
+
+  /** una respiración (inhala y exhala), pegada si `pos` está cerca */
+  breath(pos?: THREE.Vector3, level = 0.5) {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const dest = this.out(pos, 0.5);
+    for (const [at, dur, hz] of [
+      [0, 1.1, 900],
+      [1.3, 1.5, 650],
+    ]) {
+      const s = this.src(this.white);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(hz, t + at);
+      bp.frequency.linearRampToValueAtTime(hz * 1.4, t + at + dur);
+      bp.Q.value = 1.2;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(level * 0.25, t + at + dur * 0.4);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+      s.connect(bp).connect(g).connect(dest);
+      s.start(t + at, Math.random() * 1.5);
+      s.stop(t + at + dur + 0.05);
+    }
+  }
+
+  /** las trabas de la puerta: suben y bajan */
+  locks(pos?: THREE.Vector3, n = 4) {
+    const c = this.ctx;
+    const dest = this.out(pos, 2);
+    for (let i = 0; i < n; i++) {
+      const t = c.currentTime + i * 0.22 + Math.random() * 0.05;
+      const o = c.createOscillator();
+      o.type = 'square';
+      o.frequency.setValueAtTime(i % 2 ? 180 : 240, t);
+      o.frequency.exponentialRampToValueAtTime(60, t + 0.05);
+      const g = c.createGain();
+      this.env(g, t, 0.25, 0.002, 0.06);
+      o.connect(g).connect(dest);
+      o.start(t);
+      o.stop(t + 0.1);
+    }
+  }
+
+  /** golpes desde adentro del baúl */
+  knock(pos?: THREE.Vector3, n = 3) {
+    const c = this.ctx;
+    const dest = this.out(pos, 2);
+    for (let i = 0; i < n; i++) {
+      const t = c.currentTime + i * 0.42 + (i === n - 1 ? 0.25 : 0);
+      const o = c.createOscillator();
+      o.frequency.setValueAtTime(110, t);
+      o.frequency.exponentialRampToValueAtTime(45, t + 0.15);
+      const g = c.createGain();
+      this.env(g, t, 0.9, 0.003, 0.22);
+      o.connect(g).connect(dest);
+      o.start(t);
+      o.stop(t + 0.3);
+      const s = this.src(this.white);
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 500;
+      const g2 = c.createGain();
+      this.env(g2, t, 0.4, 0.002, 0.08);
+      s.connect(lp).connect(g2).connect(dest);
+      s.start(t);
+      s.stop(t + 0.15);
+    }
   }
 
   /** reventón de la rueda: explosión seca y después la goma golpeando */
@@ -522,6 +677,7 @@ export class AudioSys {
   }
 
   // ---------- lluvia ----------
+  private rainRec?: { g: GainNode; f: BiquadFilterNode };
   private rain?: { hiss: GainNode; hissF: BiquadFilterNode; patter: GainNode; patterF: BiquadFilterNode; roof: GainNode };
 
   /** gotitas sueltas: un buffer de clicks al azar que se repite (barato, sin crear nodos por gota) */
@@ -580,9 +736,30 @@ export class AudioSys {
     const r = this.rain;
     const t = c.currentTime;
     const i = intensity;
+    // la grabación de lluvia (cuando terminó de cargar) reemplaza casi todo el siseo sintetizado
+    if (!this.rainRec && this.samples.rain) {
+      const buf = this.samples.rain;
+      const s = this.src(buf, true);
+      s.loopStart = 0.06;
+      s.loopEnd = buf.duration - 0.06;
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      const g = c.createGain();
+      g.gain.value = 0;
+      s.connect(f).connect(g).connect(this.master);
+      s.start(t, Math.random() * 30);
+      this.rainRec = { g, f };
+    }
+    const rec = this.rainRec;
+    if (rec) {
+      const [g, hz] = where === 'car' ? [0.5, 1500] : where === 'out' ? [1.1, 14000] : [0.35, 700];
+      rec.g.gain.setTargetAtTime(g * Math.min(1, i * 1.3), t, 0.4);
+      rec.f.frequency.setTargetAtTime(hz, t, 0.3);
+    }
+    const synth = rec ? 0.35 : 1;
     const [hissG, hissHz, patG, patHz, roofG] =
       where === 'car' ? [0.05, 2200, 0.5, 2600, 0.2] : where === 'out' ? [0.11, 7500, 0.22, 9000, 0.03] : [0.025, 900, 0.12, 1400, 0.05];
-    r.hiss.gain.setTargetAtTime(hissG * i, t, 0.4);
+    r.hiss.gain.setTargetAtTime(hissG * i * synth, t, 0.4);
     r.hissF.frequency.setTargetAtTime(hissHz, t, 0.3);
     r.patter.gain.setTargetAtTime(patG * i * i, t, 0.4);
     r.patterF.frequency.setTargetAtTime(patHz, t, 0.3);
@@ -631,6 +808,31 @@ export class AudioSys {
     this.engine.o1.frequency.setTargetAtTime(18, t, 0.25);
     this.engine.o2.frequency.setTargetAtTime(9, t, 0.25);
     this.engine.gain.gain.setTargetAtTime(0, t + 0.3, 0.15);
+  }
+
+  /**
+   * Música del menú del Age: si está `public/aoe/theme.mp3` (el tema oficial) suena ese;
+   * si no, la versión sintetizada de abajo. Devuelve una función para cortarla.
+   */
+  async ageMusic(): Promise<() => void> {
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}aoe/theme.mp3`);
+      const type = r.headers.get('content-type') ?? '';
+      if (!r.ok || type.includes('html')) throw new Error('sin tema');
+      const buf = await this.ctx.decodeAudioData(await r.arrayBuffer());
+      const s = this.src(buf);
+      const g = this.ctx.createGain();
+      g.gain.value = 0.0001;
+      g.gain.exponentialRampToValueAtTime(0.8, this.ctx.currentTime + 1.2);
+      s.connect(g).connect(this.master);
+      s.start();
+      return () => {
+        g.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.8);
+        setTimeout(() => s.stop(), 4000);
+      };
+    } catch {
+      return this.menuMusic();
+    }
   }
 
   /**

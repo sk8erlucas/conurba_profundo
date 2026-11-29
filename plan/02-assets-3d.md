@@ -83,7 +83,7 @@ Esto cambia cómo elegimos assets:
 ## Ojo con
 
 - **Marcas y logos reales** (Coca-Cola, YPF, líneas de colectivo reales, nombres de políticos en las pintadas): cambiarlos por inventados. Más seguro y más gracioso ("Kiosco El Turco 24hs").
-- **Age of Empires** es una marca registrada: mencionarlo en el chat del grupo está bien, pero no usar su logo, arte ni música en el juego.
+- **Age of Empires**: se usa el arte oficial (logo, ícono, menú) bajo las *Game Content Usage Rules* de Microsoft, que lo permiten en juegos de fans gratis y sin publicidad, con el aviso de CREDITS.md. No usar el logo del Age como logo de nuestro juego.
 
 ## Tripo AI (plan gratis: 200 créditos/mes)
 
