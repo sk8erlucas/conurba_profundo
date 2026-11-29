@@ -105,10 +105,25 @@ Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la an
   - en pausa dibuja a 10 fps
 - [ ] Probar en una notebook común y ajustar `MAX_PR` si hace falta (`?pr=1` para forzar)
 
+## Fase 2f: El tipo camina + bajarse del auto (2026-11-26)
+- [x] El tipo ya no se teletransporta: **camina hasta la puerta de atrás**, se escucha la puerta (sonido 3D), el auto se hunde y aparece en el espejo
+- [x] Pasos en 3D mientras se acerca
+- [x] Asomado entre los asientos: **cara normal**, sin deformación ni golpe de sonido; solo quieto, demasiado cerca, en silencio
+- [x] Puerta del conductor animada (bisagra) + **manija interior** ("Bajarse")
+- [x] Después del reventón: el auto queda inclinado, Diego dice que hay que bajar, ayuda si no encontrás la manija
+- [x] Caminar afuera: WASD, Shift corre, mouse mira, pasos, colisión con el auto y la puerta abierta, no te deja alejarte
+- [x] Linterna del celular con **F** (sin batería todavía)
+- [x] Afuera: los perros se callan, el motor se escucha opaco
+- [x] Mirar la rueda trasera derecha de cerca → "La de atrás. Reventada…" → Continuará
+- [x] Vidrios del auto oscuros (desde afuera se veían grises)
+- [x] `tools/gen_voices.py`: genera las voces que faltan con la API de ElevenLabs (clave en `.env.local`, fuera de git)
+- [ ] Generar las voces: **la cuenta free no permite voces de la biblioteca por API** (ver [05-voces-elevenlabs.md](05-voces-elevenlabs.md))
+- Atajos de prueba: `?debug&passenger` (el tipo camina y sube), `?debug&stranded` (recién reventada), `?debug&out` (ya afuera)
+
 ## Fase 2d: Escena 3, la rueda (ver [03-guion-y-escenas.md](03-guion-y-escenas.md#escena-3-la-rueda-pinchada-plan))
 - [x] Responder D-29 a D-32 (una figura, lineal, un final, el baúl abre la escena 4)
-- [ ] Caminar fuera del auto + colisión simple
-- [ ] Linterna con tecla y batería
+- [x] Caminar fuera del auto + colisión simple
+- [~] Linterna con tecla (F) — falta la batería
 - [ ] Cambio de rueda paso a paso (baúl, tuercas, crique, auxilio)
 - [ ] Escalada de sustos por paso
 - [ ] Assets: crique, llave cruz, auxilio, saco, descampado, sonidos

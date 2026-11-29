@@ -1,4 +1,4 @@
-import { screen, hint, subtitle, fade, aiming } from './store';
+import { screen, hint, subtitle, fade, aiming, card } from './store';
 
 interface Props {
   onStart: () => void;
@@ -10,6 +10,11 @@ export function App({ onStart, onResume }: Props) {
   return (
     <>
       <div class="fade" style={{ opacity: s === 'title' ? 0.35 : fade.value }} />
+      {card.value && s !== 'title' && (
+        <div class="card" key={card.value}>
+          {card.value}
+        </div>
+      )}
       {s === 'playing' && (
         <>
           {aiming.value && <div class={`crosshair ${hint.value ? 'active' : ''}`} />}
@@ -40,6 +45,8 @@ export function App({ onStart, onResume }: Props) {
           <p class="controls">
             <b>W</b> avanzar · <b>S</b> retroceder · <b>Mouse</b> mirar · <b>Click</b> usar · <b>Click derecho</b> guardar celular · <b>Esc</b> pausa
             <br />
+            A pie: <b>WASD</b> caminar · <b>Shift</b> correr · <b>F</b> linterna
+            <br />
             Con el celular: el <b>mouse</b> mueve el dedo · <b>Click</b> toca · <b>Backspace</b> atrás · <b>1-2-3</b> respuestas rápidas
           </p>
         </div>
@@ -54,8 +61,9 @@ export function App({ onStart, onResume }: Props) {
 
       {s === 'end' && (
         <div class="overlay">
-          <h2>Continuará…</h2>
-          <p>Fin del prototipo · Escenas 1 y 2 · Próximamente: la rueda</p>
+          <h2>Fin</h2>
+          <p>Diego llegó. Los pibes ya se estaban peleando.</p>
+          <p class="tag">Prototipo · Próximamente: cambiar la rueda (y lo que pasa mientras tanto)</p>
           <p class="credits">
             Modelos (CC BY 4.0, Sketchfab): «2009 Skoda Superb» por BHP3D · «Person» por scanontherun
             <br />

@@ -5,6 +5,8 @@ export const hint = signal('');
 /** con el celular en la mano no se muestra la mira */
 export const aiming = signal(true);
 export const subtitle = signal<{ speaker?: string; text: string } | null>(null);
+/** texto centrado sobre el negro (saltos de tiempo) */
+export const card = signal<string | null>(null);
 /** 0 = se ve todo, 1 = negro */
 export const fade = signal(1);
 

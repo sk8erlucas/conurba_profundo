@@ -8,6 +8,9 @@ import { GPS } from './gps';
 import { AudioSys } from './audio';
 import { Post } from './post';
 import { Story, HITCH_S } from './story';
+import { Walker } from './walk';
+import { Rain } from './rain';
+import { Home } from './home';
 import { screen, hint, fade, aiming } from '../ui/store';
 
 export interface Interactable {
@@ -46,6 +49,13 @@ export class Game {
   audio = new AudioSys();
   post: Post;
   story: Story;
+  walker: Walker;
+  rain: Rain;
+  /** la casa de Diego (el final) */
+  home: Home;
+  /** 'car' = sentado manejando · 'walk' = a pie · 'desk' = sentado frente a la notebook */
+  mode: 'car' | 'walk' | 'desk' = 'car';
+  private fovTarget = 72;
 
   private timer = new THREE.Timer();
   private started = false;
@@ -79,7 +89,8 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.01, 450);
     this.scene.background = new THREE.Color(0x020203);
     this.scene.fog = new THREE.FogExp2(0x0b0705, 0.032);
-    this.scene.add(new THREE.HemisphereLight(0x1c2236, 0x0a0806, 0.35));
+    const hemi = new THREE.HemisphereLight(0x1c2236, 0x0a0806, 0.35);
+    this.scene.add(hemi);
 
     this.input = new Input(this.renderer.domElement, (l) => this.onLock(l));
     this.world = new World(this.scene, this.path);
@@ -89,6 +100,16 @@ export class Game {
     this.gps = new GPS(this.path);
     this.car.setScreenTexture(this.gps.texture);
     this.post = new Post(this.renderer, this.scene, this.camera);
+    this.walker = new Walker(this.scene);
+    this.walker.onStep = () => this.audio.step();
+    this.home = new Home(this.scene);
+    this.world.addLamps(this.home.lamps);
+    this.rain = new Rain(this.scene, hemi);
+    // adentro del auto y de la casa no llueve
+    this.rain.setDry(0, this.car.group, new THREE.Vector3(-0.5, -1, -2.7), new THREE.Vector3(1.3, 1.62, 2.7));
+    this.rain.setDry(1, this.home.group, this.home.dryMin, this.home.dryMax);
+    const rainParam = params.get('rain');
+    if (rainParam !== null) this.rain.target = this.rain.intensity = Number(rainParam || 0.8);
     this.story = new Story(this);
     // interior real del auto (si falla, queda el hecho con cajas)
     this.car.loadInterior().catch((e) => console.warn('No cargó el auto', e));
@@ -170,9 +191,30 @@ export class Game {
       },
     });
     this.interactables.push({
+      object: car.doorHandle,
+      hint: () => (this.story.state === 'stranded' || this.story.state === 'arrived' ? 'Bajarse' : null),
+      click: () => {
+        audio.click();
+        this.story.getOut();
+      },
+    });
+    this.interactables.push({
       object: car.hornHub,
       hint: () => 'Bocina',
       click: () => audio.horn(),
+    });
+    this.interactables.push({
+      object: this.home.door,
+      hint: () => (this.story.state === 'home_out' && this.home.doorTarget === 0 ? 'Entrar' : null),
+      click: () => this.story.openFront(),
+    });
+    this.interactables.push({
+      object: this.home.desk,
+      hint: () => (this.story.state === 'home_in' ? 'Sentarse a jugar' : null),
+      click: () => {
+        audio.click();
+        this.story.sit();
+      },
     });
     for (const it of this.interactables) it.object.traverse((o) => (o.userData.interactable = it));
   }
@@ -198,6 +240,83 @@ export class Game {
       screen.value = 'end';
       this.input.unlock();
     }, 3000);
+  }
+
+  /** fundido a negro (1) o de vuelta a la imagen (0) */
+  fadeTo(target: number, speed = 0.5) {
+    this.fadeTarget = target;
+    this.fadeSpeed = speed;
+  }
+
+  /**
+   * baja del auto: la cámara pasa al que camina, parado al lado de la puerta abierta.
+   * Sin argumentos: varado en el descampado (mirando hacia atrás del auto, sin alejarse).
+   */
+  exitCar(yaw?: number, bounds?: (p: THREE.Vector3) => THREE.Vector3 | null) {
+    const { car, walker, path } = this;
+    car.group.updateMatrixWorld(true);
+    const pos = car.group.localToWorld(new THREE.Vector3(-1.05, 0, -0.45));
+    walker.enter(this.camera, pos, yaw ?? car.yaw + Math.PI + 0.3, -0.15);
+    walker.colliders = car.colliders();
+    this.mode = 'walk';
+    if (bounds) {
+      walker.bounds = bounds;
+      return;
+    }
+    // no alejarse: a menos de 6 m de la calle y 16 m del auto
+    const carPos = car.group.position.clone();
+    walker.bounds = (p) => {
+      const off = p.clone().sub(carPos).setY(0);
+      let out: THREE.Vector3 | null = null;
+      if (off.length() > 16) out = carPos.clone().add(off.setLength(16));
+      const q = out ?? p;
+      if (path.distToRoad(q) > 6) out = this.walkPrev.clone();
+      if (out) this.story.tooFar();
+      else this.walkPrev.copy(p);
+      return out;
+    };
+    this.walkPrev.copy(walker.body.position);
+  }
+
+  /** llegada a casa: el auto estacionado en la entrada, sano, y la cámara de vuelta al volante */
+  arriveHome() {
+    const { car, walker, home, audio } = this;
+    home.show();
+    car.parked = home.park;
+    car.flat = 0;
+    car.speed = 0;
+    car.doorTarget = 0;
+    car.lookYaw = 0;
+    car.lookPitch = -0.05;
+    // llega con el motor en marcha pero ya estacionado: faros apagados (contra la pared encandilan)
+    if (car.headlightsOn) car.toggleHeadlights();
+    this.story.lockDrive = true;
+    if (this.mode !== 'car') {
+      walker.leave();
+      car.head.add(this.camera);
+      this.camera.position.set(0, 0, 0);
+      this.camera.rotation.set(0, 0, 0);
+      this.mode = 'car';
+    }
+    audio.outside = false;
+    this.gps.setMode('normal');
+  }
+
+  /** se sienta frente a la notebook: la vista se acerca a la pantalla y el mouse mueve el cursor */
+  sitDown() {
+    const { seat } = this.home;
+    this.walker.sit(seat.pos, seat.yaw, seat.pitch, seat.eye);
+    this.mode = 'desk';
+    this.fovTarget = 36;
+  }
+  private walkPrev = new THREE.Vector3();
+
+  /** ¿el jugador está mirando `target` (a menos de `dist` m)? */
+  lookingAt(target: THREE.Vector3, dist = 3, dot = 0.9) {
+    const c = this.camera.getWorldPosition(this.v1);
+    const d = this.v2.copy(target).sub(c);
+    if (d.length() > dist) return false;
+    return this.camera.getWorldDirection(this.v3).dot(d.normalize()) > dot;
   }
 
   private onLock(locked: boolean) {
@@ -238,6 +357,14 @@ export class Game {
       this.car.s = HITCH_S + 5;
     }
     if (params.has('figure')) this.world.figure.visible = true;
+    if (params.has('stranded')) this.story.debugStranded();
+    if (params.has('out')) {
+      // directo afuera, al lado del auto (para probar caminar)
+      this.story.debugOut();
+    }
+    if (params.has('home')) this.story.debugHome();
+    if (params.has('house')) this.story.debugHouse();
+    if (params.has('desk')) this.story.debugDesk();
     if (params.has('seated')) {
       this.story.skipToDrive();
       this.story.hitch.board();
@@ -304,7 +431,7 @@ export class Game {
     }
     // espejo retrovisor primero (con las sombras del frame anterior), después la imagen.
     // A 30 cuadros por segundo alcanza y ahorra un render completo de la escena cada dos cuadros.
-    if (this.frame % 2 === 0) this.car.renderMirror(this.renderer, this.scene);
+    if (this.frame % 2 === 0 && this.mode === 'car') this.car.renderMirror(this.renderer, this.scene);
     this.renderer.shadowMap.needsUpdate = true;
     this.post.render(this.time);
   };
@@ -332,6 +459,7 @@ export class Game {
   private update(dt: number) {
     this.time += dt;
     const { car, input, phone, gps, world, audio, story } = this;
+    if (this.mode !== 'car') return this.updateWalk(dt);
 
     // con el celular en la mano: no se maneja y la vista queda fija
     if (AUTO) this.autoPlay();
@@ -347,6 +475,8 @@ export class Game {
     for (const l of world.lamps) if (l.on) near = Math.min(near, l.pos.distanceTo(car.group.position));
     car.setStreetLight(Math.max(0, 1 - near / 13));
     story.update(dt);
+    if (this.home.group.visible) this.home.update(dt);
+    this.updateRain(dt);
     audio.setDrive(Math.min(1, Math.abs(car.speed) / 9), car.throttle);
     audio.updateListener(this.camera);
 
@@ -356,9 +486,14 @@ export class Game {
       return;
     }
 
-    // interacción: rayo desde el centro de la pantalla
+    this.interact(1.6);
+    input.endFrame();
+  }
+
+  /** interacción: rayo desde el centro de la pantalla */
+  private interact(far: number) {
     this.raycaster.setFromCamera(this.center, this.camera);
-    this.raycaster.far = 1.6;
+    this.raycaster.far = far;
     const hits = this.raycaster.intersectObjects(
       this.interactables.map((i) => i.object),
       true,
@@ -370,12 +505,63 @@ export class Game {
       const h = it.hint(hit);
       if (h) {
         text = h;
-        if (input.clicked) it.click(hit);
+        if (this.input.clicked) it.click(hit);
       }
     }
-    if (!text && phone.notification && phone.state === 'rest') text = '';
     hint.value = text;
+  }
+
+  /** lluvia: gotas, piso mojado y el sonido según dónde estés */
+  private updateRain(dt: number) {
+    const { rain, audio, world } = this;
+    rain.update(dt, this.time, this.camera, this.car.group);
+    world.setWet(rain.wet);
+    const where = this.mode === 'car' ? 'car' : this.home.group.visible && this.home.inside(this.walker.body.position) ? 'in' : 'out';
+    audio.setRain(rain.intensity, where);
+  }
+
+  /** afuera del auto: caminar, linterna y el resto del mundo sigue andando */
+  private updateWalk(dt: number) {
+    const { car, input, phone, gps, world, audio, story, walker, home } = this;
+    const desk = this.mode === 'desk';
+    aiming.value = !desk;
+    car.update(dt, input, true, false, false);
+    if (desk) this.deskControls();
+    else {
+      walker.colliders = home.group.visible ? [...car.colliders(), ...home.colliders()] : car.colliders();
+      walker.update(dt, input);
+      if (input.pressed.has('KeyF')) {
+        audio.click();
+        walker.toggleFlashlight();
+      }
+      this.interact(2.2);
+    }
+    // acercar la vista a la pantalla al sentarse
+    if (Math.abs(this.camera.fov - this.fovTarget) > 0.05) {
+      this.camera.fov += (this.fovTarget - this.camera.fov) * Math.min(1, dt * 2.5);
+      this.camera.updateProjectionMatrix();
+    }
+    phone.update(dt);
+    gps.update(dt, car.s, 0, car.yaw);
+    world.update(dt, this.time, walker.body.position);
+    story.update(dt);
+    if (home.group.visible) home.update(dt);
+    this.updateRain(dt);
+    audio.setDrive(0, 0);
+    audio.updateListener(this.camera);
     input.endFrame();
+  }
+
+  /** sentado frente a la notebook: el mouse mueve el cursor */
+  private deskControls() {
+    const { input, home, story, audio } = this;
+    const lap = home.laptop;
+    lap.moveCursor(input.mouseDX * FINGER, input.mouseDY * FINGER);
+    if (input.clicked) {
+      audio.click();
+      story.onLaptopClick(lap.click());
+    }
+    hint.value = lap.view !== 'desktop' ? '' : lap.overAge && lap.ageEnabled ? 'Click: abrir' : 'Mouse: mover el cursor · Click: abrir';
   }
 
   private v1 = new THREE.Vector3();

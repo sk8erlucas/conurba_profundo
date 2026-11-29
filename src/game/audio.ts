@@ -17,6 +17,8 @@ export class AudioSys {
   private radio?: { gain: GainNode; timer: number; bus: GainNode };
   radioOn = false;
   started = false;
+  /** afuera del auto el motor se escucha más bajo y opaco */
+  outside = false;
   private v = new THREE.Vector3();
   private f = new THREE.Vector3();
   private u = new THREE.Vector3();
@@ -172,11 +174,15 @@ export class AudioSys {
   setDrive(speedNorm: number, throttle: number) {
     if (!this.engine || !this.wind) return;
     const t = this.ctx.currentTime;
+    if (!this.engineOn) {
+      this.wind.gain.gain.setTargetAtTime(0.03, t, 0.4);
+      return;
+    }
     const f = 32 + speedNorm * 38 + throttle * 16;
     this.engine.o1.frequency.setTargetAtTime(f, t, 0.15);
     this.engine.o2.frequency.setTargetAtTime(f / 2, t, 0.15);
-    this.engine.filter.frequency.setTargetAtTime(150 + throttle * 420 + speedNorm * 250, t, 0.15);
-    this.engine.gain.gain.setTargetAtTime(0.08 + throttle * 0.05, t, 0.2);
+    this.engine.filter.frequency.setTargetAtTime((this.outside ? 110 : 150) + throttle * 420 + speedNorm * 250, t, 0.15);
+    this.engine.gain.gain.setTargetAtTime(this.engineOn ? (0.08 + throttle * 0.05) * (this.outside ? 0.4 : 1) : 0, t, 0.2);
     this.wind.gain.gain.setTargetAtTime(0.04 + speedNorm * 0.1, t, 0.4);
     this.wind.filter.frequency.setTargetAtTime(300 + speedNorm * 600, t, 0.4);
   }
@@ -395,10 +401,13 @@ export class AudioSys {
     s.stop(t + 2);
   }
 
-  /** puerta del auto: abrir (chirrido + golpe) o cerrar (portazo) */
-  door(close = false) {
+  /** puerta del auto: abrir (chirrido + golpe) o cerrar (portazo). Con pos suena en 3D */
+  door(close = false, pos?: THREE.Vector3) {
     const c = this.ctx;
     const t = c.currentTime;
+    const out = pos ? this.panner(pos, 2.5) : null;
+    if (out) out.connect(this.master);
+    const dest = out ?? this.master;
     if (!close) {
       const o = c.createOscillator();
       o.type = 'sawtooth';
@@ -410,7 +419,7 @@ export class AudioSys {
       bp.Q.value = 8;
       const g = c.createGain();
       this.env(g, t, 0.05, 0.1, 0.45);
-      o.connect(bp).connect(g).connect(this.master);
+      o.connect(bp).connect(g).connect(dest);
       o.start(t);
       o.stop(t + 0.6);
     }
@@ -420,10 +429,38 @@ export class AudioSys {
     lp.frequency.value = close ? 260 : 600;
     const g = c.createGain();
     this.env(g, t + (close ? 0 : 0.05), close ? 0.9 : 0.25, 0.004, close ? 0.25 : 0.12);
-    s.connect(lp).connect(g).connect(this.master);
+    s.connect(lp).connect(g).connect(dest);
     s.start(t);
     s.stop(t + 0.4);
     if (close) this.thump();
+  }
+
+  /**
+   * Un paso en tierra con piedritas. Con pos suena en 3D (alguien que camina);
+   * sin pos son tus propios pasos.
+   */
+  step(pos?: THREE.Vector3, level = 0.16) {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const s = this.src(this.white);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 500 + Math.random() * 500;
+    bp.Q.value = 0.9;
+    const g = c.createGain();
+    // talón y después la planta, con un crujido corto
+    this.env(g, t, level, 0.006, 0.07);
+    const g2 = c.createGain();
+    this.env(g2, t + 0.07, level * 0.6, 0.01, 0.12);
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2500;
+    const dest = pos ? this.panner(pos, 1.2) : this.master;
+    if (pos) dest.connect(this.master);
+    s.connect(bp).connect(g).connect(dest);
+    s.connect(hp).connect(g2).connect(dest);
+    s.start(t, Math.random() * 2);
+    s.stop(t + 0.3);
   }
 
   /** reventón de la rueda: explosión seca y después la goma golpeando */
@@ -482,6 +519,220 @@ export class AudioSys {
     }
     g.connect(this.master);
     g.connect(this.reverbIn);
+  }
+
+  // ---------- lluvia ----------
+  private rain?: { hiss: GainNode; hissF: BiquadFilterNode; patter: GainNode; patterF: BiquadFilterNode; roof: GainNode };
+
+  /** gotitas sueltas: un buffer de clicks al azar que se repite (barato, sin crear nodos por gota) */
+  private patterBuffer(seconds: number, perSec: number) {
+    const rate = this.ctx.sampleRate;
+    const len = Math.floor(rate * seconds);
+    const buf = this.ctx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      const n = Math.floor(seconds * perSec);
+      for (let k = 0; k < n; k++) {
+        const at = Math.floor(Math.random() * (len - 600));
+        const amp = 0.15 + Math.random() * 0.6;
+        const dec = 60 + Math.random() * 220;
+        for (let i = 0; i < 600; i++) d[at + i] += (Math.random() * 2 - 1) * amp * Math.exp(-i / dec);
+      }
+    }
+    return buf;
+  }
+
+  /**
+   * Lluvia según dónde estés: 'car' (golpeteo en el techo, opaco), 'out' (abierta, brillante),
+   * 'in' (adentro de la casa, lejana).
+   */
+  setRain(intensity: number, where: 'car' | 'out' | 'in') {
+    if (!this.started) return;
+    const c = this.ctx;
+    if (!this.rain) {
+      const hiss = c.createGain();
+      hiss.gain.value = 0;
+      const hissF = c.createBiquadFilter();
+      hissF.type = 'lowpass';
+      const hp = c.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 350;
+      const s1 = this.src(this.white, true);
+      s1.connect(hp).connect(hissF).connect(hiss).connect(this.master);
+      s1.start();
+      const patter = c.createGain();
+      patter.gain.value = 0;
+      const patterF = c.createBiquadFilter();
+      patterF.type = 'lowpass';
+      const s2 = this.src(this.patterBuffer(5, 70), true);
+      s2.connect(patterF).connect(patter).connect(this.master);
+      s2.start();
+      const roof = c.createGain();
+      roof.gain.value = 0;
+      const roofF = c.createBiquadFilter();
+      roofF.type = 'lowpass';
+      roofF.frequency.value = 420;
+      const s3 = this.src(this.brown, true);
+      s3.connect(roofF).connect(roof).connect(this.master);
+      s3.start();
+      this.rain = { hiss, hissF, patter, patterF, roof };
+    }
+    const r = this.rain;
+    const t = c.currentTime;
+    const i = intensity;
+    const [hissG, hissHz, patG, patHz, roofG] =
+      where === 'car' ? [0.05, 2200, 0.5, 2600, 0.2] : where === 'out' ? [0.11, 7500, 0.22, 9000, 0.03] : [0.025, 900, 0.12, 1400, 0.05];
+    r.hiss.gain.setTargetAtTime(hissG * i, t, 0.4);
+    r.hissF.frequency.setTargetAtTime(hissHz, t, 0.3);
+    r.patter.gain.setTargetAtTime(patG * i * i, t, 0.4);
+    r.patterF.frequency.setTargetAtTime(patHz, t, 0.3);
+    r.roof.gain.setTargetAtTime(roofG * i, t, 0.4);
+  }
+
+  /** trueno: crujido inicial y retumbe largo. `delay` = segundos después del relámpago */
+  thunder(delay = 1.5, level = 1) {
+    if (!this.started) return;
+    const c = this.ctx;
+    const t0 = c.currentTime + delay;
+    const s = this.src(this.brown);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(900, t0);
+    lp.frequency.exponentialRampToValueAtTime(70, t0 + 4);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.9 * level, t0 + 0.08);
+    g.gain.setValueAtTime(0.9 * level, t0 + 0.3);
+    g.gain.exponentialRampToValueAtTime(0.35 * level, t0 + 1.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 5.5);
+    s.connect(lp).connect(g).connect(this.master);
+    g.connect(this.reverbIn);
+    s.start(t0, Math.random());
+    s.stop(t0 + 5.6);
+    // crujido
+    const w = this.src(this.white);
+    const bp = c.createBiquadFilter();
+    bp.type = 'lowpass';
+    bp.frequency.value = 1800;
+    const wg = c.createGain();
+    this.env(wg, t0, 0.25 * level, 0.01, 0.5);
+    w.connect(bp).connect(wg).connect(this.master);
+    w.start(t0, Math.random());
+    w.stop(t0 + 0.6);
+  }
+
+  private engineOn = true;
+  /** apagar el auto (al llegar a casa) */
+  engineOff() {
+    if (!this.engine) return;
+    this.engineOn = false;
+    const t = this.ctx.currentTime;
+    // el motor baja y se corta
+    this.engine.o1.frequency.setTargetAtTime(18, t, 0.25);
+    this.engine.o2.frequency.setTargetAtTime(9, t, 0.25);
+    this.engine.gain.gain.setTargetAtTime(0, t + 0.3, 0.15);
+  }
+
+  /**
+   * Música medieval de menú (original: laúd punteado sobre un bordón y un tambor).
+   * Devuelve una función para cortarla.
+   */
+  menuMusic(): () => void {
+    const c = this.ctx;
+    const bus = c.createGain();
+    bus.gain.value = 0.0001;
+    bus.gain.exponentialRampToValueAtTime(0.5, c.currentTime + 1.5);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 3200;
+    bus.connect(lp).connect(this.master);
+    lp.connect(this.reverbIn);
+    // bordón en re (quinta abierta)
+    const drones: OscillatorNode[] = [];
+    for (const [f, a] of [
+      [73.42, 0.16],
+      [110, 0.09],
+      [146.83, 0.05],
+    ]) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      const f2 = c.createBiquadFilter();
+      f2.type = 'lowpass';
+      f2.frequency.value = 420;
+      const g = c.createGain();
+      g.gain.value = a;
+      o.connect(f2).connect(g).connect(bus);
+      o.start();
+      drones.push(o);
+    }
+    // melodía en re dórico a 84 bpm: [semitonos desde re, duración en negras]; -1 = silencio
+    // (0 re, 2 mi, 3 fa, 5 sol, 7 la, 9 si, 10 do, 12 re)
+    const D = 293.66;
+    const tune: [number, number][] = [
+      [7, 1], [5, 0.5], [7, 0.5], [9, 1], [7, 1],
+      [5, 0.5], [3, 0.5], [2, 1], [0, 2],
+      [3, 1], [5, 0.5], [7, 0.5], [10, 1], [9, 0.5], [7, 0.5],
+      [5, 1], [7, 1], [2, 2],
+      [12, 1], [10, 0.5], [9, 0.5], [7, 1], [5, 1],
+      [3, 0.5], [5, 0.5], [7, 1], [9, 2],
+      [7, 1], [5, 0.5], [3, 0.5], [2, 1], [3, 1],
+      [0, 3], [-1, 1],
+    ];
+    const beat = 60 / 84;
+    let next = c.currentTime + 1.2;
+    let i = 0;
+    const pluck = (f: number, t: number, dur: number) => {
+      for (const [mul, type, amp] of [
+        [1, 'triangle', 0.22],
+        [2, 'sawtooth', 0.05],
+        [3, 'sine', 0.04],
+      ] as const) {
+        const o = c.createOscillator();
+        o.type = type;
+        o.frequency.value = f * mul;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(amp, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(1.6, dur * 1.6));
+        o.connect(g).connect(bus);
+        o.start(t);
+        o.stop(t + 1.7);
+      }
+    };
+    const drum = (t: number, amp: number) => {
+      const o = c.createOscillator();
+      o.frequency.setValueAtTime(120, t);
+      o.frequency.exponentialRampToValueAtTime(45, t + 0.25);
+      const g = c.createGain();
+      this.env(g, t, amp, 0.005, 0.35);
+      o.connect(g).connect(bus);
+      o.start(t);
+      o.stop(t + 0.4);
+    };
+    let beats = 0;
+    const timer = window.setInterval(() => {
+      while (next < c.currentTime + 0.4) {
+        const [n, len] = tune[i % tune.length];
+        const dur = len * beat;
+        if (n >= 0) pluck(D * Math.pow(2, n / 12), next, dur);
+        // tambor: golpe fuerte en cada compás, suave en el contratiempo
+        const b0 = Math.ceil(beats - 1e-6);
+        for (let b = b0; b < beats + len - 1e-6; b++) drum(next + (b - beats) * beat, b % 3 === 0 ? 0.35 : 0.12);
+        beats += len;
+        next += dur;
+        i++;
+      }
+    }, 100);
+    return () => {
+      clearInterval(timer);
+      const t = c.currentTime;
+      bus.gain.setTargetAtTime(0.0001, t, 0.8);
+      setTimeout(() => {
+        drones.forEach((o) => o.stop());
+        bus.disconnect();
+      }, 4000);
+    };
   }
 
   // ---------- voces (ElevenLabs): public/voices/<id>.mp3 ----------

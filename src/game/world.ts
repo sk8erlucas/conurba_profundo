@@ -54,6 +54,10 @@ export interface Lamp {
   on: boolean;
   flicker: boolean;
   mat: THREE.MeshStandardMaterial;
+  /** multiplica la luz real (1 = farol de calle) */
+  power?: number;
+  /** color de la luz real (por defecto, sodio) */
+  color?: number;
 }
 
 export type LightState = 'red' | 'yellow' | 'green';
@@ -128,6 +132,9 @@ export class World {
   private tvNext = [0, 0];
   private antennaMat: THREE.MeshBasicMaterial;
   private sky: THREE.Mesh;
+  /** materiales que cambian con la lluvia: [material, rugosidad seca, color seco] */
+  private wetMats: [THREE.MeshStandardMaterial, number, THREE.Color][] = [];
+  private wetNow = -1;
 
   constructor(
     private scene: THREE.Scene,
@@ -173,12 +180,14 @@ export class World {
     const asphalt = std({ map: asphaltTex(), roughness: 0.85 });
     const dirt = std({ map: dirtRoadTex() });
     this.addRibbon(0, path.asphaltEnd + 6, 7.2, 0, asphalt, 8, r);
+    for (const m of [asphalt, dirt, ground.material as THREE.MeshStandardMaterial, mats.sidewalk]) this.wetMats.push([m, m.roughness, m.color.clone()]);
     this.addRibbon(path.asphaltEnd, path.length, 7, 1.6, dirt, 6, r);
 
     // calle transversal del semáforo
     const crossTex = asphaltTex().clone();
     crossTex.needsUpdate = true;
     const cross = new THREE.Mesh(new THREE.PlaneGeometry(path.crossWidth, 140), std({ map: crossTex, roughness: 0.85 }));
+    this.wetMats.push([cross.material, 0.85, cross.material.color.clone()]);
     crossTex.repeat.set(1, 140 / 8);
     cross.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
     cross.position.set(0, 0.006, path.intersectionZ);
@@ -550,6 +559,21 @@ export class World {
     for (let i = 0; i < 6; i++) b.add(new THREE.SphereGeometry(0.3, 7, 5), mats.bag, M, [range(r, -w / 2, w / 2), 0.2, range(r, -6, 0)], [0, 0, 0], range(r, 0.7, 1.4));
   }
 
+  /** luces de otro lugar (la casa del final) que también usan el pool de luces reales */
+  addLamps(lamps: Lamp[]) {
+    this.lamps.push(...lamps);
+  }
+
+  /** piso mojado (0..1): más oscuro y brilloso, los faroles se reflejan */
+  setWet(w: number) {
+    if (Math.abs(w - this.wetNow) < 0.01) return;
+    this.wetNow = w;
+    for (const [m, rough, color] of this.wetMats) {
+      m.roughness = THREE.MathUtils.lerp(rough, 0.28, w);
+      m.color.copy(color).multiplyScalar(1 - 0.45 * w);
+    }
+  }
+
   update(_dt: number, t: number, carPos: THREE.Vector3) {
     // tele prendida que parpadea
     for (let i = 0; i < this.tvMats.length; i++) {
@@ -577,12 +601,15 @@ export class World {
       this.pool.forEach((pl, i) => {
         const lamp = sorted[i];
         pl.userData.lamp = lamp;
-        if (lamp) pl.position.copy(lamp.pos);
+        if (lamp) {
+          pl.position.copy(lamp.pos);
+          pl.color.setHex(lamp.color ?? 0xff9440);
+        }
       });
     }
     for (const pl of this.pool) {
       const lamp = pl.userData.lamp as Lamp | undefined;
-      pl.intensity = lamp ? 55 * ((lamp as any)._f ?? 1) : 0;
+      pl.intensity = lamp ? 55 * ((lamp as any)._f ?? 1) * (lamp.power ?? 1) : 0;
     }
   }
 }

@@ -20,6 +20,11 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
   font-size: 22px; font-style: italic; text-align: center; color: #f2ede2;
   text-shadow: 0 0 8px #000, 0 0 3px #000; animation: subIn 0.3s ease-out;
 }
+.card {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  font-size: 26px; font-style: italic; letter-spacing: 0.04em; color: #d9d2c4; animation: cardIn 1.6s ease-out;
+}
+@keyframes cardIn { from { opacity: 0; } }
 @keyframes subIn { from { opacity: 0; transform: translate(-50%, 6px); } }
 
 .overlay {

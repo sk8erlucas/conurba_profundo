@@ -23,6 +23,15 @@ export class Hitchhiker {
   private mirrorOnly = true;
   /** 'back' = sentado atrás · 'lean' = asomado entre los asientos, al lado tuyo */
   pose: 'back' | 'lean' = 'back';
+  /** caminando hacia el auto: punto de llegada (mundo) */
+  private walkTo: THREE.Vector3 | null = null;
+  private walkDone: (() => void) | null = null;
+  private walkPhase = 0;
+  /** hacia dónde mira cuando llega (yaw en mundo) */
+  private arriveYaw = 0;
+  /** se llama con cada paso (para el sonido) */
+  onStep: ((pos: THREE.Vector3) => void) | null = null;
+  private model: THREE.Object3D | null = null;
 
   constructor(scene: THREE.Scene, pos: THREE.Vector3, faceYaw: number, seat: THREE.Object3D) {
     this.standing.position.copy(pos);
@@ -92,6 +101,7 @@ export class Hitchhiker {
 
     const st = make();
     st.position.y = FEET * H_SCALE;
+    this.model = st;
     this.standing.add(st);
     this.setMirrorOnly(this.mirrorOnly);
 
@@ -129,8 +139,50 @@ export class Hitchhiker {
     this.uniforms.uTwitch.value = v;
   }
 
+  /**
+   * Camina hasta `to` (mundo) a paso de hombre y al llegar gira hacia `faceYaw`.
+   * Es un escaneo sin esqueleto: el andar es un balanceo suave del cuerpo entero
+   * (desde el auto la ventanilla le corta las piernas).
+   */
+  walk(to: THREE.Vector3, faceYaw: number) {
+    this.walkTo = to.clone().setY(this.standing.position.y);
+    this.arriveYaw = faceYaw;
+    return new Promise<void>((res) => (this.walkDone = res));
+  }
+
   update(dt: number, carPos: THREE.Vector3, t: number) {
     this.uniforms.uTime.value = t;
+    if (this.walkTo && this.standing.visible) {
+      const pos = this.standing.position;
+      const d = this.walkTo.clone().sub(pos);
+      const dist = d.length();
+      const SPEED = 1.15;
+      if (dist > 0.04) {
+        const step = Math.min(dist, SPEED * dt);
+        pos.addScaledVector(d.normalize(), step);
+        this.turnTo(Math.atan2(d.x, d.z), dt * 4);
+        // un paso cada ~0.55 s: sube y baja apenas y se mece de un lado al otro
+        const prev = this.walkPhase;
+        this.walkPhase += (step / SPEED) * Math.PI * 2 * 0.9;
+        if (this.model) {
+          this.model.position.y = FEET * H_SCALE + Math.abs(Math.sin(this.walkPhase)) * 0.025;
+          this.model.rotation.z = Math.sin(this.walkPhase) * 0.025;
+        }
+        if (Math.floor(prev / Math.PI) !== Math.floor(this.walkPhase / Math.PI)) this.onStep?.(pos);
+      } else {
+        if (this.model) {
+          this.model.position.y = FEET * H_SCALE;
+          this.model.rotation.z = 0;
+        }
+        if (this.turnTo(this.arriveYaw, dt * 3)) {
+          this.walkTo = null;
+          const done = this.walkDone;
+          this.walkDone = null;
+          done?.();
+        }
+      }
+      return;
+    }
     if (this.standing.visible) {
       // gira de a poco, todo el cuerpo, para mirar el auto
       const local = carPos.clone().sub(this.standing.position);
@@ -139,6 +191,14 @@ export class Hitchhiker {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.standing.rotation.y += d * Math.min(1, dt * 0.8);
     }
+  }
+
+  /** gira el cuerpo hacia `yaw`; devuelve true cuando ya llegó */
+  private turnTo(yaw: number, k: number) {
+    let d = yaw - this.standing.rotation.y;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.standing.rotation.y += d * Math.min(1, k);
+    return Math.abs(d) < 0.05;
   }
 
   board() {

@@ -6,7 +6,7 @@
 
 ✅ = ya tiene audio · ⬜ = falta
 
-## Diego  (10/21)
+## Diego  (10/25)
 
 Hombre 30-40, rioplatense, cansado, cada vez más nervioso. **Voz de ElevenLabs: `5v6YSGBv8Rbr7ufiFR1t`**
 
@@ -136,9 +136,35 @@ Hombre 30-40, rioplatense, cansado, cada vez más nervioso. **Voz de ElevenLabs:
 [[gritando del susto]] ¡No, no, no! ¿Qué fue eso?
 ```
 
+### ⬜ `diego_bajar.mp3`
+
+```
+[[resignado, con miedo, en voz baja]] La rueda… Voy a tener que bajarme a ver.
+```
+
+### ⬜ `diego_afuera.mp3`
+
+```
+[[susurro, mirando alrededor]] Qué silencio que hay…
+```
+
+### ⬜ `diego_lejos.mp3`
+
+```
+[[nervioso, para sí mismo]] No. No me alejo del auto.
+```
+
+### ⬜ `diego_goma.mp3`
+
+```
+[[resignado, puteando bajito]] La de atrás. Reventada… la puta madre.
+```
+
+Id de voz elegido para el tipo UutFQgqcb6VAueuyyY5p
+
 ## Tipo  (0/9)
 
-**Voz sin elegir todavía.** Hombre 45-60, grave, tranquilo de más, amable de una manera incómoda. Nunca sube el tono.
+Hombre 45-60, grave, tranquilo de más, amable de una manera incómoda. Nunca sube el tono. **Voz propuesta: `N6aRe3hk1YqaHDtQpTAH`** (Juanma - Deep Cinematic, Argentina).
 
 ### ⬜ `tipo_01.mp3`
 

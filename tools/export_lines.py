@@ -19,7 +19,7 @@ lines = [(m.group(1), m.group(2), m.group(3), m.group(4)) for m in pat.finditer(
 ORDER = ["Diego", "Tipo", "GPS"]
 INFO = {
     "Diego": "Hombre 30-40, rioplatense, cansado, cada vez más nervioso. **Voz de ElevenLabs: `5v6YSGBv8Rbr7ufiFR1t`**",
-    "Tipo": "**Voz sin elegir todavía.** Hombre 45-60, grave, tranquilo de más, amable de una manera incómoda. Nunca sube el tono.",
+    "Tipo": "Hombre 45-60, grave, tranquilo de más, amable de una manera incómoda. Nunca sube el tono. **Voz propuesta: `N6aRe3hk1YqaHDtQpTAH`** (Juanma - Deep Cinematic, Argentina).",
     "GPS": "**Opcional** (hoy usa la voz del navegador). Voz de sistema femenina, neutra y plana.",
 }
 

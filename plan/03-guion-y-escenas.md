@@ -74,8 +74,8 @@ Es de noche. **the_teacher** (Diego) tiene que llegar a su casa en un country re
 El auto queda tirado en un tramo sin casas: **descampado** con pastizales, un paredón largo con pintadas, **un solo farol que parpadea** y a lo lejos la luz roja de la antena. Silencio total: los perros dejan de ladrar.
 
 ### Mecánicas nuevas
-- [ ] **Bajarse del auto:** click en la manija de la puerta. Después, caminar en primera persona (WASD + mouse).
-- [ ] **Linterna del celular** con una tecla (F), además del interruptor que ya existe en Ajustes. Batería que baja.
+- [x] **Bajarse del auto:** click en la manija de la puerta. Después, caminar en primera persona (WASD + mouse).
+- [~] **Linterna del celular** con una tecla (F) — hecha, falta la batería, además del interruptor que ya existe en Ajustes. Batería que baja.
 - [ ] **Cambiar la rueda paso a paso** (todo con click / mantener click):
   1. Ver cuál está pinchada (trasera derecha).
   2. Abrir el baúl (el modelo del auto ya tiene la tapa separada: se puede animar).
@@ -84,7 +84,7 @@ El auto queda tirado en un tramo sin casas: **descampado** con pastizales, un pa
   5. Levantar el auto con el crique (mantener click; el auto sube de verdad).
   6. Sacar la rueda (las ruedas del modelo son piezas separadas), poner el auxilio, ajustar.
   7. Bajar, guardar y volver al auto.
-- [ ] Colisión simple con el auto (no atravesarlo caminando).
+- [x] Colisión simple con el auto (no atravesarlo caminando).
 
 ### Escalada de terror (un susto por paso, cada uno peor)
 | Paso | Qué pasa |

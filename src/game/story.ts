@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from './Game';
-import { say } from '../ui/store';
+import { say, card } from '../ui/store';
 import { LINES, type LineId } from './lines';
 import { Hitchhiker } from './hitchhiker';
 
@@ -32,7 +32,23 @@ class Sched {
   }
 }
 
-type State = 'intro' | 'red' | 'chat' | 'drive' | 'boarding' | 'passenger' | 'end';
+type State =
+  | 'intro'
+  | 'red'
+  | 'chat'
+  | 'drive'
+  | 'boarding'
+  | 'passenger'
+  | 'end'
+  | 'stranded'
+  | 'outside'
+  // final: llegar a casa
+  | 'transit'
+  | 'arrived'
+  | 'home_out'
+  | 'home_in'
+  | 'desk'
+  | 'final';
 
 /** dónde está el tipo haciendo dedo y el bucle (metros sobre el camino) */
 export const HITCH_S = 166;
@@ -91,6 +107,15 @@ export class Story {
   private stareT = 0;
   private wrongCount = 0;
   private vanished = false;
+  /** escena 3: varado, esperando que te bajes */
+  private strandedT = 0;
+  private strandedHints = 0;
+  private sawTire = false;
+  private farLine = false;
+  /** final */
+  private homeT = 0;
+  private homeHints = 0;
+  private notasLine = false;
 
   constructor(private g: Game) {
     const p = g.path.pointAt(HITCH_S);
@@ -98,6 +123,7 @@ export class Story {
     const pos = p.clone().addScaledVector(right, 4.1);
     const faceYaw = Math.atan2(-right.x, -right.z);
     this.hitch = new Hitchhiker(g.scene, pos, faceYaw, g.car.passengerSeat);
+    this.hitch.onStep = (p) => g.audio.started && g.audio.step(p.clone().setY(0.1), 0.2);
     g.phone.onOption = (c, i) => this.answer?.(c, i);
   }
 
@@ -204,7 +230,8 @@ export class Story {
 
     // perros a lo lejos, siempre
     this.nextBark -= dt;
-    if (this.nextBark <= 0 && audio.started) {
+    // (afuera, varado: silencio total, los perros se callan)
+    if (this.nextBark <= 0 && audio.started && this.state !== 'stranded' && this.state !== 'outside') {
       this.nextBark = 7 + Math.random() * 14;
       const a = Math.random() * Math.PI * 2;
       const d = 35 + Math.random() * 90;
@@ -248,6 +275,7 @@ export class Story {
       if (!this.signalLost && car.s > SIGNAL_LOST_S) {
         this.signalLost = true;
         phone.setSignal(0);
+        this.g.rain.target = 0.35;
         this.wait(1.5).then(() => this.line('diego_sin_senal'));
       }
       if (!this.sighted && car.s > HITCH_S + 3) {
@@ -255,6 +283,7 @@ export class Story {
         this.sighted = true;
         this.hitch.standing.visible = true;
         audio.lowSting();
+        this.g.rain.target = 0.5;
         this.wait(1.6).then(() => this.line('diego_espejo'));
       }
       if (this.sighted && car.s > LOOP_END) this.loop();
@@ -267,6 +296,31 @@ export class Story {
       if (!this.staredLine && this.stareT > 3) {
         this.staredLine = true;
         this.line('tipo_mira');
+      }
+    }
+
+    if (this.state === 'stranded') {
+      // si no encuentra la manija, una ayuda
+      this.strandedT += dt;
+      if (this.strandedT > 9 + this.strandedHints * 10 && this.strandedHints < 3) {
+        this.strandedHints++;
+        say('(La manija de la puerta está a tu izquierda, abajo)', 4000);
+      }
+    }
+    if (this.state === 'outside') this.updateOutside();
+    if (this.state === 'arrived') {
+      this.homeT += dt;
+      if (this.homeT > 12 + this.homeHints * 12 && this.homeHints < 2) {
+        this.homeHints++;
+        say('(La manija de la puerta está a tu izquierda, abajo)', 4000);
+      }
+    }
+    if (this.state === 'home_out' && this.g.home.inside(this.g.walker.body.position)) this.enterHouse();
+    if (this.state === 'home_in') {
+      this.homeT += dt;
+      if (this.homeT > 14 + this.homeHints * 14 && this.homeHints < 2) {
+        this.homeHints++;
+        say('(La notebook está en el escritorio, al fondo a la izquierda)', 4500);
       }
     }
 
@@ -326,6 +380,8 @@ export class Story {
     world.trafficLight.setBrightness(1);
     await this.wait(1.2);
     await this.msg('Gasoil', 'diego estás solo en el auto?', 2.4);
+    // empiezan a caer las primeras gotas
+    this.g.rain.target = 0.2;
     await this.msg('Gripal', 'qué pregunta es esa', 1.0);
     await this.msg('Gasoil', 'nada. me pareció.', 1.8);
     await this.wait(0.6);
@@ -422,14 +478,29 @@ export class Story {
     this.lockDrive = true;
     const { phone, audio, car, gps } = this.g;
     if (phone.inHand) phone.putDown();
-    // se sube atrás: puerta trasera
-    audio.door();
-    car.shake = 0.6;
-    await this.wait(1.1);
+    // camina sin apuro hasta la puerta de atrás del lado del acompañante.
+    // Desde el asiento del conductor esa puerta no se ve: se lo ve pasar por la ventanilla
+    // y después se escucha la puerta.
+    await this.wait(0.8);
+    // se larga en serio mientras él camina hacia el auto
+    this.g.rain.target = 0.9;
+    this.g.rain.flash();
+    audio.thunder(2.2);
+    car.group.updateMatrixWorld(true);
+    const doorOut = car.group.localToWorld(new THREE.Vector3(1.95, 0, 0.9));
+    const faceCar = Math.atan2(-Math.cos(car.yaw), Math.sin(car.yaw));
+    await this.hitch.walk(doorOut, faceCar);
+    await this.wait(0.5);
+    const doorPos = car.group.localToWorld(new THREE.Vector3(1.3, 0.9, 0.9));
+    audio.door(false, doorPos);
+    car.shake = 0.5;
+    await this.wait(0.9);
     this.hitch.board();
-    audio.door(true);
+    car.shake = 0.9; // el auto se hunde un poco cuando se sienta
+    await this.wait(0.7);
+    audio.door(true, doorPos);
     car.shake = 1;
-    await this.wait(1.4);
+    await this.wait(1.6);
     await this.line('tipo_01');
     await this.line('diego_01');
     await this.line('tipo_02', 0.8);
@@ -473,14 +544,13 @@ export class Story {
     // se mueve sin que lo veas: el espejo muestra el asiento vacío
     this.hitch.setPose('lean');
     await this.line('tipo_08', 0.2);
-    // esperar a que gires la cabeza hacia él (o 7 segundos)
+    // esperar a que gires la cabeza hacia él (o 7 segundos).
+    // Cuando lo mirás no pasa nada raro: está ahí, quieto, demasiado cerca, mirándote.
+    // Lo inquietante es el silencio.
     const looked = await this.sched.until(() => car.lookYaw < -0.95, 7);
     if (looked) {
-      audio.sting();
-      post.boost = 0.7;
-      this.hitch.twitch = 1;
-      car.shake = 1;
-      await this.wait(0.55);
+      audio.lowSting();
+      await this.wait(2.6);
     }
     // apagón
     for (const l of world.lamps) l.on = false;
@@ -488,6 +558,8 @@ export class Story {
     if (hl) car.toggleHeadlights();
     audio.staticBurst(0.7, 0.25);
     post.boost = 0.9;
+    this.g.rain.flash();
+    audio.thunder(0.5, 1.2);
     this.hitch.vanish();
     this.vanished = true;
     await this.wait(0.7);
@@ -508,8 +580,194 @@ export class Story {
     car.speed = 0;
     this.lockDrive = true;
     await this.wait(0.8);
+    car.flat = 1;
     await this.line('diego_rueda', 0.6);
-    this.g.end();
+    await this.wait(1.2);
+    await this.line('diego_bajar');
+    this.state = 'stranded';
+    this.strandedT = 0;
+  }
+
+  // ------------------------------------------------------------ escena 3
+  /** click en la manija: se abre la puerta y bajás */
+  async getOut() {
+    if (this.state === 'arrived') return this.getOutHome();
+    if (this.state !== 'stranded') return;
+    this.state = 'outside';
+    const { audio, car, phone } = this.g;
+    if (phone.inHand) phone.putDown();
+    car.group.updateMatrixWorld(true);
+    audio.door(false, car.doorPivot.localToWorld(new THREE.Vector3(0, 0.9, 1)));
+    car.doorTarget = 1;
+    await this.wait(0.45);
+    this.g.fadeTo(1, 3);
+    await this.wait(0.4);
+    this.g.exitCar();
+    audio.outside = true;
+    this.g.fadeTo(0, 1.2);
+    await this.wait(1.6);
+    say('WASD: caminar · Shift: correr · F: linterna del celular', 5000);
+    await this.wait(2.5);
+    await this.line('diego_afuera');
+  }
+
+  /** afuera: si mirás la rueda reventada de cerca, termina el prototipo */
+  private updateOutside() {
+    const { car } = this.g;
+    if (this.sawTire) return;
+    car.group.updateMatrixWorld(true);
+    const tire = car.group.localToWorld(car.flatTireLocal.clone());
+    if (this.g.lookingAt(tire, 3.2, 0.9)) {
+      this.sawTire = true;
+      (async () => {
+        await this.wait(0.4);
+        await this.line('diego_goma', 1.5);
+        // (acá va la escena de cambiar la rueda; por ahora, salto de tiempo hasta casa)
+        this.toHome();
+      })();
+    }
+  }
+
+  // ------------------------------------------------------------ final: la casa
+  /** fundido, cartel de tiempo y llegada al country */
+  private async toHome() {
+    this.state = 'transit';
+    const { g } = this;
+    g.fadeTo(1, 0.6);
+    await this.wait(2.2);
+    card.value = 'Una rueda de auxilio y cuarenta minutos después…';
+    await this.wait(4.4);
+    card.value = '00:47 · Country Los Alerces';
+    g.arriveHome();
+    g.rain.target = 0.3;
+    await this.wait(3.6);
+    card.value = null;
+    await this.wait(0.6);
+    g.fadeTo(0, 0.4);
+    await this.wait(2.2);
+    await this.line('diego_llegue', 0.5);
+    this.state = 'arrived';
+    this.homeT = 0;
+    this.homeHints = 0;
+  }
+
+  /** se baja del auto en casa: apaga el motor y las luces */
+  private async getOutHome() {
+    this.state = 'home_out';
+    const { audio, car, phone, home } = this.g;
+    if (phone.inHand) phone.putDown();
+    audio.engineOff();
+    if (car.headlightsOn) car.toggleHeadlights();
+    await this.wait(0.6);
+    car.group.updateMatrixWorld(true);
+    audio.door(false, car.doorPivot.localToWorld(new THREE.Vector3(0, 0.9, 1)));
+    car.doorTarget = 1;
+    await this.wait(0.45);
+    this.g.fadeTo(1, 3);
+    await this.wait(0.4);
+    // mirando hacia la puerta de casa
+    const door = home.doorPivot.getWorldPosition(new THREE.Vector3());
+    const from = car.group.localToWorld(new THREE.Vector3(-1.05, 0, -0.45));
+    this.g.exitCar(Math.atan2(-(door.x - from.x), -(door.z - from.z)), (p) => home.bounds(p));
+    audio.outside = true;
+    this.g.fadeTo(0, 1.2);
+    await this.wait(1.4);
+    // el portazo del auto
+    car.doorTarget = 0;
+    audio.door(true, car.doorPivot.getWorldPosition(new THREE.Vector3()).setY(0.9));
+    say('Entrá a la casa', 4000);
+  }
+
+  /** click en la puerta de entrada */
+  openFront() {
+    if (this.state !== 'home_out' || this.g.home.doorTarget > 0) return;
+    const { home, audio } = this.g;
+    home.doorTarget = 1;
+    audio.door(false, home.doorPivot.getWorldPosition(new THREE.Vector3()).setY(1.1));
+  }
+
+  private async enterHouse() {
+    this.state = 'home_in';
+    this.homeT = 0;
+    this.homeHints = 0;
+    const { home, audio } = this.g;
+    await this.wait(1.6);
+    // la puerta se cierra sola atrás tuyo
+    home.doorTarget = 0;
+    await this.wait(0.5);
+    audio.door(true, home.doorPivot.getWorldPosition(new THREE.Vector3()).setY(1.1));
+    await this.wait(1.2);
+    await this.line('diego_casa');
+  }
+
+  /** se sienta frente a la notebook: el chat de Steam ya está que arde */
+  async sit() {
+    if (this.state !== 'home_in') return;
+    this.state = 'desk';
+    const { g } = this;
+    const lap = g.home.laptop;
+    g.sitDown();
+    await this.wait(1.4);
+    const fight: [string, string, number][] = [
+      ['Luchex', 'bueno llegó el profe o no', 1.2],
+      ['santi_ago', 'gripal si vas francos otra vez me voy', 1.4],
+      ['Gripal', 'y vos vas a ir aztecas a hacer rush al minuto 8 como siempre', 1.8],
+      ['santi_ago', 'el rush es una estrategia', 1.0],
+      ['Gripal', 'el rush es de cobarde', 1.0],
+      ['Paul_ok', 'JAJAJAJA ya empezaron', 0.9],
+      ['Luchex', 'teacher te vemos conectado. entrá que estos se matan', 1.6],
+      ['Gasoil', 'llegaste bien diego?', 1.3],
+      ['Gripal', 'si no entra en un minuto armamos 2v2 y el profe que mire', 1.8],
+      ['santi_ago', 'el profe siempre llega tarde y encima juega mal', 1.5],
+      ['Paul_ok', 'JAJAJAJAJA', 0.6],
+    ];
+    for (const [from, text, typing] of fight) {
+      if (this.state !== 'desk') return;
+      lap.setTyping(from);
+      await this.wait(typing);
+      lap.push(from, text);
+      g.audio.pop();
+      await this.wait(0.7);
+      // a mitad de la pelea ya se puede abrir el juego
+      if (from === 'Gasoil') lap.ageEnabled = true;
+    }
+    await this.wait(2);
+    if (this.state === 'desk') say('(Hacé click en el Age)', 4000);
+  }
+
+  /** click en un ícono del escritorio */
+  onLaptopClick(id: string | null) {
+    if (this.state !== 'desk') return;
+    if (id === 'notas' && !this.notasLine) {
+      this.notasLine = true;
+      this.line('diego_notas');
+    }
+    if (id === 'age' && this.g.home.laptop.view === 'loading') this.openAge();
+  }
+
+  /** se abre el Age, suena la música y termina el juego */
+  private async openAge() {
+    this.state = 'final';
+    const { g } = this;
+    await this.wait(2.8);
+    const stop = g.audio.menuMusic();
+    await this.wait(3.4);
+    await this.line('diego_age', 0.4);
+    // y un trueno, por las dudas
+    g.rain.flash();
+    g.audio.thunder(0.7, 0.8);
+    await this.wait(2.6);
+    g.fadeTo(1, 0.22);
+    await this.wait(5);
+    stop();
+    g.end();
+  }
+
+  /** te fuiste muy lejos del auto */
+  tooFar() {
+    if (this.farLine) return;
+    this.farLine = true;
+    this.line('diego_lejos').then(() => this.wait(8).then(() => (this.farLine = false)));
   }
 
   // ------------------------------------------------------------ debug
@@ -536,9 +794,59 @@ export class Story {
     this.hitch.standing.visible = true;
   }
 
+  /** recién reventada la rueda, esperando que te bajes */
+  debugStranded() {
+    this.skipToDrive();
+    this.hitch.standing.visible = false;
+    this.dialogueDone = true;
+    this.vanished = true;
+    this.g.car.s = this.g.path.length - 24;
+    this.state = 'end';
+    this.tireBang();
+  }
+
+  /** directo afuera, con la rueda ya reventada */
+  debugOut() {
+    this.skipToDrive();
+    this.hitch.standing.visible = false;
+    this.g.car.s = this.g.path.length - 24;
+    this.g.car.flat = 1;
+    this.lockDrive = true;
+    this.state = 'stranded';
+    this.getOut();
+  }
+
+  /** recién llegado a casa, sentado en el auto */
+  debugHome() {
+    this.skipToDrive();
+    this.hitch.standing.visible = false;
+    this.g.arriveHome();
+    this.g.rain.target = this.g.rain.intensity = 0.3;
+    this.state = 'arrived';
+  }
+
+  /** ya adentro de casa */
+  debugHouse() {
+    this.debugHome();
+    this.g.home.doorTarget = 1;
+    this.state = 'home_out';
+    this.g.exitCar(0, (p) => this.g.home.bounds(p));
+    this.g.walker.body.position.copy(this.g.home.seat.pos).add(new THREE.Vector3(1.5, 0, 3));
+  }
+
+  /** sentado frente a la notebook */
+  debugDesk() {
+    this.debugHouse();
+    this.state = 'home_in';
+    this.sit();
+  }
+
   debugPassenger() {
     this.skipToDrive();
     this.loops = 1;
+    this.sighted = true;
+    this.hitch.standing.visible = true;
+    this.hitch.setMirrorOnly(false);
     this.board();
   }
 }

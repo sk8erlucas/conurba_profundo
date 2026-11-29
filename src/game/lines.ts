@@ -55,6 +55,16 @@ export const LINES = {
 
   // --- Final de la escena 2 / arranque de la escena 3 (la rueda) ---
   diego_rueda: { speaker: 'Diego', text: '¡No, no, no! ¿Qué fue eso?', emotion: '[gritando del susto]' },
+  diego_bajar: { speaker: 'Diego', text: 'La rueda… Voy a tener que bajarme a ver.', emotion: '[resignado, con miedo, en voz baja]' },
+  diego_afuera: { speaker: 'Diego', text: 'Qué silencio que hay…', emotion: '[susurro, mirando alrededor]' },
+  diego_lejos: { speaker: 'Diego', text: 'No. No me alejo del auto.', emotion: '[nervioso, para sí mismo]' },
+  diego_goma: { speaker: 'Diego', text: 'La de atrás. Reventada… la puta madre.', emotion: '[resignado, puteando bajito]' },
+
+  // --- Final: llegar a casa ---
+  diego_llegue: { speaker: 'Diego', text: 'Llegué. Llegué, la puta madre.', emotion: '[aliviado, exhalando, casi riéndose]' },
+  diego_casa: { speaker: 'Diego', text: 'Bueno. Ahora sí… a jugar.', emotion: '[más tranquilo, exhalando]' },
+  diego_notas: { speaker: 'Diego', text: 'Las notas de tercero… mañana. Mañana.', emotion: '[cansado, para sí mismo]' },
+  diego_age: { speaker: 'Diego', text: 'Ahh, el Age… Ahora sí empieza el verdadero horror.', emotion: '[aliviado, sonriendo, con ironía]' },
 } satisfies Record<string, Line>;
 
 export type LineId = keyof typeof LINES;

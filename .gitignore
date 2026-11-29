@@ -7,5 +7,12 @@ assets-src/**/*.blend1
 # paquete de itch.io (se regenera con npm run package:itch)
 itch/*.zip
 
+# claves (ElevenLabs, etc.): nunca al repo
+.env
+.env.*
+
 # modelos originales (pesados): se bajan de Sketchfab, ver CREDITS.md
 assets-src/models/*.glb
+
+# tomas crudas de ElevenLabs (se regeneran con tools/gen_voices.py)
+assets-src/voices/

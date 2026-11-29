@@ -3,6 +3,7 @@ import { RoadPath } from './path';
 import { Input } from './input';
 import { clamp } from './rng';
 import { loadModel } from './models';
+import type { Collider } from './walk';
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o });
 
@@ -31,6 +32,19 @@ export class Car {
   hornHub: THREE.Mesh;
   /** lugar donde se sienta el acompañante */
   passengerSeat = new THREE.Object3D();
+  /** puerta del conductor: gira sobre la bisagra delantera (la del modelo es una pieza aparte) */
+  doorPivot = new THREE.Group();
+  /** manija interior de la puerta del conductor (para bajarse) */
+  doorHandle: THREE.Mesh;
+  /** 0 = cerrada, 1 = abierta */
+  private doorOpen = 0;
+  doorTarget = 0;
+  /** rueda trasera derecha reventada: el auto queda inclinado (0..1) */
+  flat = 0;
+  /** dónde está la rueda trasera derecha (local del auto) */
+  readonly flatTireLocal = new THREE.Vector3(1.2, 0.34, 1.82);
+  /** estacionado fuera del camino (en casa, al final): ignora el recorrido */
+  parked: { pos: THREE.Vector3; yaw: number } | null = null;
   /** espejo retrovisor: una segunda cámara mirando para atrás */
   mirrorCam: THREE.PerspectiveCamera;
   private mirrorRT: THREE.WebGLRenderTarget;
@@ -261,6 +275,17 @@ export class Car {
     dash.position.set(0.15, 1.0, -0.55);
     this.group.add(dash);
 
+    // bisagra de la puerta del conductor (delante, del lado de afuera)
+    this.doorPivot.position.set(-0.43, 0, -1.17);
+    this.group.add(this.doorPivot);
+    // manija interior: palanca cromada sobre una cazoleta oscura (cuelga de la puerta y gira con ella)
+    this.doorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.12), std({ color: 0x0c0c0c, roughness: 0.6 }));
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.016, 0.1), std({ color: 0xb8b8b8, roughness: 0.25, metalness: 0.9 }));
+    lever.position.set(0.016, 0, 0.004);
+    this.doorHandle.add(lever);
+    this.doorHandle.position.set(0.1, 0.93, 0.66);
+    this.doorPivot.add(this.doorHandle);
+
     const keep = new Set<THREE.Object3D>([this.screen, this.headlightKnob, this.radioKnob, ...this.mirrorParts]);
     this.shell = this.group.children.filter((c) => (c as THREE.Mesh).isMesh && !keep.has(c));
     this.place(0);
@@ -287,10 +312,18 @@ export class Car {
       }
       if (mat.transparent) {
         // vidrios: sin iluminación (si no, se ven brillitos de las luces del tablero)
-        m.material = new THREE.MeshBasicMaterial({ color: mat.color, transparent: true, opacity: Math.min(mat.opacity, 0.12), depthWrite: false });
+        // tinte oscuro: con color claro, varias capas de vidrio superpuestas se veían grises desde afuera
+        m.material = new THREE.MeshBasicMaterial({ color: 0x252b33, transparent: true, opacity: 0.14, depthWrite: false });
       }
     });
     this.group.add(model);
+    // la puerta del conductor (vidrio incluido) pasa a colgar de la bisagra
+    this.group.updateMatrixWorld(true);
+    const door: THREE.Object3D[] = [];
+    model.traverse((o) => {
+      if (/door_lf/.test(o.name) && (o as THREE.Mesh).isMesh) door.push(o);
+    });
+    for (const o of door) this.doorPivot.attach(o);
     for (const o of this.shell) o.visible = false;
     this.wheel.visible = false;
 
@@ -355,6 +388,24 @@ export class Car {
     return this.headlightsOn;
   }
 
+  /** caja del auto (sin espejos) en coordenadas locales, para no atravesarlo caminando */
+  private static readonly BOX_MIN = new THREE.Vector2(-0.48, -2.66);
+  private static readonly BOX_MAX = new THREE.Vector2(1.28, 2.68);
+  private static readonly DOOR_LEN = 1.38;
+
+  /** obstáculos para caminar alrededor: la carrocería y la puerta abierta */
+  colliders(): Collider[] {
+    this.group.updateMatrixWorld(true);
+    const toLocal = this.group.matrixWorld.clone().invert();
+    const out: Collider[] = [{ kind: 'box', toLocal, min: Car.BOX_MIN, max: Car.BOX_MAX }];
+    if (this.doorOpen > 0.2) {
+      const a = this.doorPivot.getWorldPosition(new THREE.Vector3());
+      const b = this.doorPivot.localToWorld(new THREE.Vector3(0, 0, Car.DOOR_LEN));
+      out.push({ kind: 'seg', a, b, r: 0.06 });
+    }
+    return out;
+  }
+
   /** devuelve true si en este frame el auto dio el "tironcito" contra el semáforo */
   update(dt: number, input: Input, blocked: boolean, allowLook = true, drive = true): boolean {
     // mirar con el mouse
@@ -409,20 +460,28 @@ export class Car {
   }
 
   private place(dt: number) {
-    const p = this.path.pointAt(this.s);
-    const t = this.path.tangentAt(this.s);
-    const right = this.path.rightAt(this.s);
-    this.yaw = Math.atan2(-t.x, -t.z);
-    this.group.position.copy(p).addScaledVector(right, 1.35).addScaledVector(t, this.lurchX * 0.35);
+    if (this.parked) {
+      this.yaw = this.parked.yaw;
+      this.group.position.copy(this.parked.pos);
+    } else {
+      const p = this.path.pointAt(this.s);
+      const t = this.path.tangentAt(this.s);
+      const right = this.path.rightAt(this.s);
+      this.yaw = Math.atan2(-t.x, -t.z);
+      this.group.position.copy(p).addScaledVector(right, 1.35).addScaledVector(t, this.lurchX * 0.35);
+    }
 
     // pozos en la tierra
-    const dirt = this.s > this.path.asphaltEnd;
+    const dirt = this.s > this.path.asphaltEnd && !this.parked;
     const sp = Math.min(1, Math.abs(this.speed) / 6);
     this.bumpT += Math.abs(this.speed) * dt;
     const amp = (dirt ? 0.022 : 0.006) * sp;
     const bump = (Math.sin(this.bumpT * 2.3) * 0.6 + Math.sin(this.bumpT * 5.1 + 1.3) * 0.4) * amp;
     const idle = Math.sin(performance.now() * 0.045) * 0.0012; // motor en ralentí
-    this.group.rotation.set(-this.lurchX * 0.05, this.yaw, bump * 0.8);
+    // con la goma reventada: cae la cola y el lado derecho
+    this.group.rotation.set(-this.lurchX * 0.05 + this.flat * 0.012, this.yaw, bump * 0.8 - this.flat * 0.03);
+    this.doorOpen += (this.doorTarget - this.doorOpen) * Math.min(1, dt * 5);
+    this.doorPivot.rotation.y = -1.1 * this.doorOpen;
     this.head.position.y = (this.modelLoaded ? 1.22 : 1.18) + bump + idle;
 
     // el volante gira solo con las curvas
