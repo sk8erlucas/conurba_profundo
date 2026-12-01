@@ -1,27 +1,21 @@
-Puse voces y algunos sonidos en new audio, elimine el resto, usalos, y luego indicame que falta
+Estuve subiendo el juego a itchio pero no se actualiza, el zip tiene la ultima version? Quizas es tema de cache
 
-Legalmente la web del age dice que puedes usar todos sus assets si no es comercial el proyecto
+Cuando baja del celular lo agarra pero debe guardarlo, no ponerselo enfrente
 
-Lo de los mensajes del inicio es mucho tiempo y se pierde el interes, solo 2 veces que se responda y ya con eso se pase a verde, el resto de los mensajes pueden ocurrir en otro momento pero no ahi
+Deje nuevas voces en new audio
 
-Cuando baja del auto no toma el celular esto debe verse
+Continua con los pendientes dime que me falta a mi?
 
-Encender la linterna no se ve que es del celular estaria bueno mostrar aunque sea parte en la pantalla
+Tengo el age instalado puedes obtener assets de ahi
 
-Vi en la llantas que reflejan mucho la luz y no se ve la pinchadura
+No se puede ver con el celular en la mano, asi que la foto que nos envian no se pueden ver mientras se tiene la linterna, quizas deba ponerlo solo y ver
 
-Los pasos no se escuchan bien, se ve raro
+Busca texturas de asfalto y pastizal y usalas
 
-Usa todo lo oficial del age, iconos, pantalla de inicio todo igual
+Diego dice que hay un tipo con un ñandu de mascota, quizás podamos incorporarlo ahi en alguna casa aunque sea que se vea, un cartel que diga cuidado con el ñandu
 
-No quites logos no es un juego comercial
+También suelen hacer fuegos en las calles eso tambien debemos usarlo
 
-Ya podemos ponerlo el repo publico, crea el readme, etc
+Cuando algo se puede activar tipo con el punto del mouse que cambie a una manito indicando que con click se puede interactuar, y un mouse pequeño al lado con boton izquierdo marcado para indicar que hay que tocar click
 
-La texturas que me pides tu buscalas por internet y usalas
-
-Agregue de vuelta un audio, el de solo porque se escuchaba mal
-
-Puse todas las voces, avisame si luego necesitas mas, la del gps se pueden quedar asi, suenan bien
-
-Sigue avanzando con la historia
+Vi tambien que en un momento aparecen tipo subtitulados los mensajes, esto no es real, como sabe sin mirar el celular que llegan mensajes? Mejor que vibre y avise que hay mensajes si los lee bien y sino quedan ahi sin leer

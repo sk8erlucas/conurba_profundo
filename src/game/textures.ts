@@ -2,9 +2,8 @@ import * as THREE from 'three';
 import { mulberry32, range, pick, type RNG } from './rng';
 
 /**
- * Texturas generadas por código para el prototipo.
- * Cada una representa ~2x2 m (salvo las de calle). En la Fase 3 se reemplazan
- * por texturas reales (Poly Haven / ambientCG / fotos propias).
+ * Texturas generadas por código (paredes, chapas, veredas…), cada una ~2x2 m.
+ * El piso (asfalto, tierra y pastizal) usa fotos de Poly Haven: ver `photoMat`.
  */
 
 const cache = new Map<string, THREE.Texture>();
@@ -217,106 +216,85 @@ export const metalDoorTex = (hex: string) =>
     return toTex(c, false);
   });
 
-/** Calle de tierra: u = a lo ancho (0..1), v = a lo largo. */
-export const dirtRoadTex = () =>
-  cached('dirtroad', () => {
+const loader = new THREE.TextureLoader();
+/**
+ * Material con textura de foto (Poly Haven, CC0): color + normal + rugosidad,
+ * de `public/textures/<name>_{diff,nor,rough}.jpg`, repetida `rx` × `ry` veces.
+ */
+export function photoMat(name: string, rx: number, ry: number, extra: THREE.MeshStandardMaterialParameters = {}) {
+  const load = (suffix: string, color: boolean) => {
+    const t = loader.load(`${import.meta.env.BASE_URL}textures/${name}_${suffix}.jpg`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.anisotropy = 8;
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return new THREE.MeshStandardMaterial({
+    map: load('diff', true),
+    normalMap: load('nor', false),
+    roughnessMap: load('rough', false),
+    roughness: 1,
+    metalness: 0,
+    ...extra,
+  });
+}
+
+/**
+ * Capa transparente sobre el asfalto de foto: línea central gastada, manchas y bordes con tierra.
+ * u = ancho, v = largo (una vuelta cada 8 m).
+ */
+export const roadMarksTex = () =>
+  cached('roadmarks', () => {
+    const W = 256;
+    const H = 512;
+    const [c, g] = canvas(W, H);
+    const r = mulberry32(43);
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = `rgba(10,10,10,${range(r, 0.15, 0.35)})`;
+      g.fillRect(r() * W, r() * H, range(r, 30, 90), range(r, 30, 120));
+    }
+    g.fillStyle = 'rgba(210,200,150,0.3)';
+    for (let y = 0; y < H; y += 160) g.fillRect(W / 2 - 3, y, 6, 80);
+    for (const [x0, x1] of [
+      [0, 30],
+      [W, W - 30],
+    ]) {
+      const gr = g.createLinearGradient(x0, 0, x1, 0);
+      gr.addColorStop(0, 'rgba(52,42,28,0.95)');
+      gr.addColorStop(1, 'rgba(52,42,28,0)');
+      g.fillStyle = gr;
+      g.fillRect(Math.min(x0, x1), 0, 30, H);
+    }
+    return toTex(c);
+  });
+
+/** Capa transparente sobre la tierra: las huellas de las ruedas y el pasto seco de los bordes. */
+export const dirtTracksTex = () =>
+  cached('dirttracks', () => {
     const W = 256;
     const H = 512;
     const [c, g] = canvas(W, H);
     const r = mulberry32(31);
-    g.fillStyle = '#463928';
-    g.fillRect(0, 0, W, H);
     for (const cx of [0.3, 0.7]) {
-      const gr = g.createLinearGradient(W * cx - 22, 0, W * cx + 22, 0);
-      gr.addColorStop(0, 'rgba(30,24,16,0)');
-      gr.addColorStop(0.5, 'rgba(30,24,16,0.55)');
-      gr.addColorStop(1, 'rgba(30,24,16,0)');
+      const gr = g.createLinearGradient(W * cx - 24, 0, W * cx + 24, 0);
+      gr.addColorStop(0, 'rgba(20,15,10,0)');
+      gr.addColorStop(0.5, 'rgba(20,15,10,0.5)');
+      gr.addColorStop(1, 'rgba(20,15,10,0)');
       g.fillStyle = gr;
-      g.fillRect(W * cx - 22, 0, 44, H);
+      g.fillRect(W * cx - 24, 0, 48, H);
     }
-    speckle(g, W, H, r, 9000, 0.5, ['#6b5a44', '#2b2218', '#7a6b55', '#1d1610'], 4);
-    // bordes con pasto seco
-    for (let i = 0; i < 900; i++) {
-      const side = r() < 0.5 ? r() * 30 : W - r() * 30;
-      g.strokeStyle = pick(r, ['#3b3a22', '#4a4628', '#2c2c18']);
-      g.globalAlpha = 0.7;
+    for (let i = 0; i < 1400; i++) {
+      const side = r() < 0.5 ? r() * 34 : W - r() * 34;
+      g.strokeStyle = pick(r, ['#3b3a22', '#4a4628', '#2c2c18', '#5a5232']);
+      g.globalAlpha = 0.75;
       g.beginPath();
       const y = r() * H;
       g.moveTo(side, y);
-      g.lineTo(side + range(r, -4, 4), y - range(r, 4, 14));
+      g.lineTo(side + range(r, -4, 4), y - range(r, 4, 16));
       g.stroke();
     }
     g.globalAlpha = 1;
-    return toTex(c);
-  });
-
-/** Terreno general (baldíos, banquinas). */
-export const groundTex = () =>
-  cached('ground', () => {
-    const W = 256;
-    const [c, g] = canvas(W, W);
-    const r = mulberry32(37);
-    g.fillStyle = '#3a3123';
-    g.fillRect(0, 0, W, W);
-    for (let i = 0; i < 30; i++) {
-      const x = r() * W;
-      const y = r() * W;
-      const rad = range(r, 10, 50);
-      const gr = g.createRadialGradient(x, y, 0, x, y, rad);
-      gr.addColorStop(0, 'rgba(55,58,30,0.6)');
-      gr.addColorStop(1, 'rgba(55,58,30,0)');
-      g.fillStyle = gr;
-      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-    }
-    speckle(g, W, W, r, 5000, 0.5, ['#5b4d3a', '#1f1a12', '#4b4a2c'], 3);
-    // basura: pedacitos de plástico de colores
-    speckle(g, W, W, r, 40, 0.8, ['#a33', '#36a', '#ddd', '#3a3'], 3);
-    return toTex(c);
-  });
-
-/** Asfalto roto con línea central gastada: u = ancho, v = largo. */
-export const asphaltTex = () =>
-  cached('asphalt', () => {
-    const W = 256;
-    const H = 512;
-    const [c, g] = canvas(W, H);
-    const r = mulberry32(41);
-    g.fillStyle = '#29292b';
-    g.fillRect(0, 0, W, H);
-    speckle(g, W, H, r, 12000, 0.4, ['#3a3a3c', '#18181a', '#444'], 2);
-    for (let i = 0; i < 5; i++) {
-      g.fillStyle = `rgba(15,15,16,${range(r, 0.3, 0.6)})`;
-      g.fillRect(r() * W, r() * H, range(r, 30, 90), range(r, 30, 120));
-    }
-    // línea central gastada
-    g.fillStyle = 'rgba(210,200,150,0.28)';
-    for (let y = 0; y < H; y += 160) g.fillRect(W / 2 - 3, y, 6, 80);
-    // grietas
-    g.strokeStyle = '#111';
-    g.lineWidth = 1.5;
-    for (let i = 0; i < 10; i++) {
-      let x = r() * W;
-      let y = r() * H;
-      g.beginPath();
-      g.moveTo(x, y);
-      for (let k = 0; k < 14; k++) {
-        x += range(r, -10, 10);
-        y += range(r, -12, 12);
-        g.lineTo(x, y);
-      }
-      g.stroke();
-    }
-    // bordes con tierra
-    for (const [x0, x1] of [
-      [0, 26],
-      [W, W - 26],
-    ]) {
-      const gr = g.createLinearGradient(x0, 0, x1, 0);
-      gr.addColorStop(0, 'rgba(60,48,32,0.9)');
-      gr.addColorStop(1, 'rgba(60,48,32,0)');
-      g.fillStyle = gr;
-      g.fillRect(Math.min(x0, x1), 0, 26, H);
-    }
     return toTex(c);
   });
 

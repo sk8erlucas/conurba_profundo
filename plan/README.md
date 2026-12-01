@@ -32,6 +32,7 @@ Para correr el juego: ver el [README](../README.md) de la raíz.
 - [x] Plan de la escena 3: la rueda (decisiones respondidas)
 - [x] Programar la escena 3: cambiar la rueda (Fase 2g)
 - [x] Repo público (`D-17`)
+- [x] 5º playtest: celular al bolsillo, foto real, fuegos, ñandú, texturas (Fase 2h)
 - [ ] Escena 4: lo que hay en el baúl (`D-32`)
 - [ ] Voces (ElevenLabs) y modelos (Tripo)
 - [ ] Fase 3: assets reales (Blender + Sketchfab + fotos)

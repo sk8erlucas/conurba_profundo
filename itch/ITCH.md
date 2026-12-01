@@ -78,16 +78,19 @@ Y el semáforo está en rojo.
 | **Mouse** | Mirar |
 | **Click** | Usar: celular, pantalla del GPS, luces, radio, bocina |
 | **Con el celular en la mano** | El mouse mueve el dedo · **Click** toca · **Backspace** atrás · **1-2-3** respuestas rápidas |
+| **A pie** | **WASD** caminar · **Shift** correr · **F** linterna del celular · **C** mirar el celular |
 | **Click derecho** | Guardar el celular |
 | **Esc** | Pausa |
 
-**Estado:** prototipo, escenas 1 y 2 de varias. Próximamente: la rueda. Todo el arte y el sonido se generan con código.
+**Estado:** prototipo jugable de principio a fin: el semáforo, el tipo haciendo dedo, la rueda y la llegada a casa. Próximamente: lo que había en el baúl.
 
 ⚠️ *Contiene sonidos fuertes, luces que parpadean y sustos.*
 
 Hecho con Three.js, Preact y Web Audio. Funciona en Chrome, Edge y Firefox de escritorio.
 
-**Créditos:** modelos de Sketchfab bajo CC BY 4.0: «2009 Skoda Superb» por BHP3D, «Person» por scanontherun. Voces generadas con ElevenLabs.
+**Créditos:** modelos de Sketchfab bajo CC BY 4.0: «2009 Skoda Superb» por BHP3D, «Person» por scanontherun. Sonidos de Freesound: «Gravel Steps» por sunboy (CC BY 4.0), «Car Door Close 06» por PNMCarrieRailfan (CC BY-NC 4.0), puerta y lluvia CC0. Texturas de Poly Haven (CC0). Voces generadas con ElevenLabs.
+
+Age of Empires II: Definitive Edition © Microsoft Corporation. Conurba Profundo was created under Microsoft's "Game Content Usage Rules" using assets from Age of Empires II: Definitive Edition, and it is not endorsed by or affiliated with Microsoft.
 
 ---
 
@@ -134,5 +137,7 @@ itch.io pregunta si el proyecto tiene contenido generado con IA. Contestalo con 
 - [ ] Recién ahí, pasarlo a **Public** o **Restricted**.
 
 ## Actualizar el juego después
-1. `npm run package:itch`
+1. `npm run package:itch` (compila y arma el zip; fijate la fecha de `itch/conurba-profundo-web.zip`).
 2. En itch: **Edit game → Uploads**: borrá el zip viejo y subí el nuevo (o usá `butler`).
+3. En el upload nuevo volvé a tildar **This file will be played in the browser** y apretá **Save** abajo de todo. Sin el Save, itch sigue sirviendo el anterior.
+4. Para probar, abrí la página en una ventana de incógnito (o Ctrl+F5): el navegador puede tener cacheado el `index.html` viejo.

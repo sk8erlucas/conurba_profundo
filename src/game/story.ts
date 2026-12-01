@@ -141,6 +141,11 @@ export class Story {
     return this.g.world.trafficLight.state !== 'green';
   }
 
+  /** caminando: ¿se puede sacar o guardar el celular con C? */
+  get phoneFree() {
+    return this.state !== 'transit' && this.state !== 'final';
+  }
+
   begin() {
     this.state = 'red';
     this.t = 0;
@@ -384,8 +389,9 @@ export class Story {
   }
 
   /**
-   * Manejando, el grupo sigue escribiendo (no hace falta contestar):
-   * los mensajes se leen en la notificación del celular, en el asiento de al lado.
+   * Manejando, el grupo sigue escribiendo (no hace falta contestar).
+   * Diego no sabe qué dicen hasta que agarra el celular: solo vibra en el asiento.
+   * Si no los lee, quedan sin leer.
    */
   private async driveChat() {
     const { phone, audio } = this.g;
@@ -398,30 +404,33 @@ export class Story {
     ];
     for (const [from, text, gap] of feed) {
       this.notify(from, text);
-      this.toast(from, text);
       await this.wait(gap);
     }
     // empiezan a caer las primeras gotas
     this.g.rain.target = 0.2;
     phone.flicker(0.3);
     audio.staticBurst(0.15, 0.04);
-    await this.line('diego_gasoil', 0);
     this.driveChatDone = true;
+    // si lee lo de Gasoil (antes de que se suba el tipo), contesta en voz alta
+    const read = await this.sched.until(() => this.state !== 'drive' || (phone.isViewing('grupo') && phone.chats.grupo.unread === 0));
+    if (read && this.state === 'drive') {
+      await this.wait(1.2);
+      await this.line('diego_gasoil', 0);
+    }
   }
 
-  /** el texto de una notificación, abajo (como subtítulo con el nombre del chat) */
-  private toast(from: string, text: string) {
-    if (this.g.phone.isViewing('grupo')) return;
-    say(text, 1600 + text.length * 55, `📱 ${from}`);
-  }
-
-  /** mensaje del grupo: si no lo estás mirando, suena y vibra */
+  private lastBuzzHint = -99;
+  /** mensaje del grupo: si no lo estás mirando, suena y vibra (y avisa que hay mensajes, sin decir qué) */
   private notify(from: string, text: string) {
-    const { phone, audio } = this.g;
+    const { phone, audio, mode } = this.g;
     const viewing = phone.isViewing('grupo');
     phone.receive('grupo', from, text);
-    if (viewing) audio.pop();
-    else audio.notify();
+    if (viewing) return audio.pop();
+    audio.notify();
+    if (this.t - this.lastBuzzHint < 8 || this.state === 'chat') return;
+    this.lastBuzzHint = this.t;
+    if (mode === 'walk' && phone.state !== 'read') say('(Vibra el celular · C para mirarlo)', 3200);
+    else if (mode === 'car' && !phone.inHand) say('(Vibra el celular: mensaje nuevo)', 2600);
   }
 
   /** bocinazo de un auto que nadie ve, desde atrás */
@@ -623,7 +632,7 @@ export class Story {
     audio.outside = true;
     this.g.fadeTo(0, 1.2);
     await this.wait(1.6);
-    say('WASD: caminar · Shift: correr · F: linterna del celular', 5000);
+    say('WASD: caminar · Shift: correr · F: linterna del celular · C: mirar el celular', 5500);
     await this.wait(2.5);
     await this.line('diego_afuera');
     // la radio del auto se prende sola: cumbia lenta y rota
@@ -632,15 +641,15 @@ export class Story {
     audio.radioGlitch(0.6);
   }
 
-  /** antes de bajarse agarra el celular del asiento (se ve cómo lo levanta) */
+  /** antes de bajarse agarra el celular del asiento y se lo guarda en el bolsillo (se ve) */
   private async grabPhone() {
-    const { phone, car, audio } = this.g;
-    if (phone.state === 'rest' || phone.state === 'down') {
-      // mira hacia el asiento del acompañante y lo agarra
-      await this.lookTo(-0.6, -0.5, 0.5);
+    const { phone, audio } = this.g;
+    if (phone.state === 'rest' || phone.state === 'down' || phone.inHand) {
+      // mira hacia el asiento del acompañante, lo agarra y lo guarda
+      if (!phone.inHand) await this.lookTo(-0.6, -0.5, 0.5);
       audio.click();
-      phone.pickUp();
-      await this.wait(0.9);
+      phone.stow();
+      await this.wait(1.1);
     }
     await this.lookTo(0.7, -0.15, 0.5);
   }
@@ -837,6 +846,8 @@ export class Story {
     this.busy = true;
     const { g } = this;
     const { car, kit, audio, phone } = g;
+    // la foto se saca ahora, con la rueda todavía pinchada y vos agachado
+    const photo = g.takePhoto(this.tireWorld());
     g.fadeTo(1, 5);
     audio.ratchet(this.tireWorld(), true);
     await this.wait(0.5);
@@ -849,15 +860,22 @@ export class Story {
     g.fadeTo(0, 2);
     await this.wait(1.4);
     this.tireStep = 'climax';
-    // "Vos" mandó una foto al grupo: sos vos, agachado cambiando la rueda, sacada desde atrás
+    // desde tu celular salió una foto al grupo: sos vos, agachado cambiando la rueda, sacada desde atrás.
+    // Vos no la mandaste (no te llega notificación): te enterás porque los pibes contestan.
     phone.setSignal(2);
-    phone.receive('grupo', 'Vos', '📷 Foto');
-    this.toast('Vos', '📷 Foto');
-    await this.wait(1.6);
+    phone.sendMine('grupo', '', 'photo', photo);
+    await this.wait(1.4);
+    this.notify('Luchex', 'jaja quién te sacó esa foto?');
+    // si no lo mira, Diego lo saca solo y la ve
+    const looked = await this.sched.until(() => phone.isViewing('grupo'), 7);
+    if (!looked) {
+      audio.click();
+      phone.takeOut('read');
+    }
+    await this.wait(1.8);
     await this.line('diego_foto', 0.4);
-    phone.receive('grupo', 'Gasoil', 'diego no te des vuelta');
-    this.toast('Gasoil', 'diego no te des vuelta');
-    await this.wait(1.2);
+    this.notify('Gasoil', 'diego no te des vuelta');
+    await this.wait(1.4);
     this.busy = false;
     await this.climax();
   }
@@ -896,11 +914,16 @@ export class Story {
   /** apagón: cuando vuelve la luz no hay nadie, el auto está bajo y la puerta… cerrada */
   private async blackout() {
     const { g } = this;
-    const { car, kit, audio } = g;
+    const { car, kit, audio, phone, walker } = g;
     g.fadeTo(1, 20);
     audio.staticBurst(0.6, 0.25);
     g.post.boost = 0;
     this.hitch.hide();
+    // en el susto baja el celular (si tenía la linterna, la sigue usando)
+    if (phone.state === 'read') {
+      if (walker.flashOn) phone.takeOut('low');
+      else phone.stow(true);
+    }
     await this.wait(1.4);
     // la puerta del conductor se cierra sola, de un golpe
     car.doorTarget = 0;
@@ -1152,13 +1175,15 @@ export class Story {
     this.getOut();
   }
 
-  /** afuera, empezando a cambiar la rueda (&tirechange=trunk|nuts|jack|swap|locked) */
+  /** afuera, empezando a cambiar la rueda (&tirechange=trunk|nuts|jack|swap|locked|photo) */
   debugTire(step: string) {
     this.debugOut();
     (async () => {
       await this.sched.until(() => this.g.mode === 'walk');
       this.sawTire = true;
       this.state = 'tire';
+      const photo = step === 'photo';
+      if (photo) step = 'swap';
       this.tireStep = step as TireStep;
       if (step !== 'trunk') this.g.kit.openTrunk();
       if (step === 'jack' || step === 'swap') this.g.kit.placeJack(this.g.car.flatTireLocal);
@@ -1167,6 +1192,16 @@ export class Story {
         this.g.car.flat = 0;
         this.g.car.doorTarget = 0;
         this.g.kit.clear();
+      }
+      if (photo) {
+        // parado al lado de la rueda, como cuando la cambiás
+        const tire = this.tireWorld();
+        const right = this.g.path.rightAt(this.g.car.s);
+        this.g.walker.body.position.copy(tire).addScaledVector(right, 1.3).setY(0);
+        this.g.walker.yaw = Math.atan2(right.x, right.z);
+        this.g.walker.pitch = -0.5;
+        await this.wait(0.5);
+        this.swapped();
       }
     })();
   }

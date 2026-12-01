@@ -6,7 +6,7 @@
 
 ✅ = ya tiene audio · ⬜ = falta
 
-## Diego  (29/35)
+## Diego  (35/35)
 
 Hombre 30-40, rioplatense, cansado, cada vez más nervioso. **Voz de ElevenLabs: `5v6YSGBv8Rbr7ufiFR1t`**
 
@@ -160,37 +160,37 @@ Hombre 30-40, rioplatense, cansado, cada vez más nervioso. **Voz de ElevenLabs:
 [[resignado, puteando bajito]] La de atrás. Reventada… la puta madre.
 ```
 
-### ⬜ `diego_saco.mp3`
+### ✅ `diego_saco.mp3`
 
 ```
 [[en voz baja, confundido]] ¿Y esto? Esto no es mío… Es un saco. De traje.
 ```
 
-### ⬜ `diego_figura.mp3`
+### ✅ `diego_figura.mp3`
 
 ```
 [[susurrando, con miedo]] Hay alguien ahí. En la calle.
 ```
 
-### ⬜ `diego_adentro.mp3`
+### ✅ `diego_adentro.mp3`
 
 ```
 [[aterrado, casi sin voz]] ¿Hay alguien… adentro del auto?
 ```
 
-### ⬜ `diego_foto.mp3`
+### ✅ `diego_foto.mp3`
 
 ```
 [[temblando, respiración agitada]] ¿Quién sacó esta foto…? Soy yo. Desde atrás.
 ```
 
-### ⬜ `diego_trabas.mp3`
+### ✅ `diego_trabas.mp3`
 
 ```
 [[desesperado, forcejeando]] Dale, dale, abrite… ¡Abrite!
 ```
 
-### ⬜ `diego_baul.mp3`
+### ✅ `diego_baul.mp3`
 
 ```
 [[susurro, aterrado]] ¿Qué… qué hay en el baúl?

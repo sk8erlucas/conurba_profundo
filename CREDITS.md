@@ -22,6 +22,18 @@ Los originales van en `plan/new audio/` (no se suben al repo los WAV pesados: se
 
 El resto del sonido (motor, viento, perros, radio, sustos, trabas, golpes) es sintetizado con Web Audio.
 
+## Texturas (Poly Haven)
+
+Bajadas en 1K y recomprimidas en `public/textures/` (color, normal y rugosidad).
+
+| Textura | Autor | Fuente | Licencia | Dónde se usa |
+|---|---|---|---|---|
+| Asphalt 02 | Rob Tuytel | https://polyhaven.com/a/asphalt_02 | CC0 | `asphalt_*`: el asfalto del semáforo y la calle transversal |
+| Grass Ground | Charlotte Baglioni | https://polyhaven.com/a/grass_ground | CC0 | `grass_*`: el pastizal (todo el terreno) |
+| Brown Mud 02 | Rob Tuytel | https://polyhaven.com/a/brown_mud_02 | CC0 | `mud_*`: las calles de tierra |
+
+Las marcas encima (línea central, huellas de las ruedas, pasto de los bordes) son capas generadas por código.
+
 ## Voces
 
 | Asset | Autor | Licencia | Dónde se usa |
@@ -40,7 +52,9 @@ El resto del sonido (motor, viento, perros, radio, sustos, trabas, golpes) es si
 
 Condiciones de esas reglas: el juego es **gratis y sin publicidad**, no se cobra por él y no se usa el logo del Age como logo del juego. Se pueden pedir donaciones.
 
-La música del menú del Age es una melodía original sintetizada. Si se pone el tema oficial en `public/aoe/theme.mp3`, el juego usa ese.
+| Tema del título (`theme.mp3`) | Audio del video de título del juego instalado (`resources/_common/movies/aoeiide_titlevideo.wmv`), normalizado | El Age abriéndose en la notebook, al final |
+
+Si falta `public/aoe/theme.mp3`, suena una melodía medieval original sintetizada.
 
 ## Código de terceros
 

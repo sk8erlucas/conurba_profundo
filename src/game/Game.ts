@@ -12,7 +12,7 @@ import { Walker } from './walk';
 import { Rain } from './rain';
 import { Home } from './home';
 import { TireKit } from './tirekit';
-import { screen, hint, fade, aiming } from '../ui/store';
+import { screen, hint, hintAction, fade, aiming } from '../ui/store';
 
 export interface Interactable {
   object: THREE.Object3D;
@@ -28,6 +28,8 @@ export const DEBUG = params.has('debug');
 
 /** ?speed=3 acelera el tiempo (para probar la historia entera) */
 const SPEED = Number(params.get('speed') ?? 1);
+/** ?steps=8 simula varios pasos por cuadro (para capturas en un navegador sin GPU) */
+const STEPS = Math.max(1, Number(params.get('steps') ?? 1));
 /** ?auto juega solo: agarra el celular, contesta, maneja y frena junto al tipo */
 const AUTO = params.has('auto');
 
@@ -241,7 +243,7 @@ export class Game {
   }
 
   start() {
-    this.audio.init(this.world.hums);
+    this.audio.init(this.world.hums, this.world.fires.map((f) => f.lightPos));
     this.started = true;
     screen.value = 'playing';
     this.fadeTarget = 0;
@@ -280,8 +282,8 @@ export class Game {
     walker.enter(this.camera, pos, yaw ?? car.yaw + Math.PI + 0.3, -0.15);
     walker.colliders = car.colliders();
     this.mode = 'walk';
-    // el celular se baja en la mano (con la linterna a mano)
-    this.phone.holdLow();
+    // el celular va en el bolsillo (F lo saca con la linterna, C para leer)
+    this.phone.stow(true);
     if (bounds) {
       walker.bounds = bounds;
       return;
@@ -345,10 +347,9 @@ export class Game {
   sitDown() {
     const { seat } = this.home;
     this.walker.sit(seat.pos, seat.yaw, seat.pitch, seat.eye);
-    // el celular queda en el escritorio
+    // el celular queda en el bolsillo
     if (this.walker.flashOn) this.walker.toggleFlashlight();
-    this.phone.setLamp(false);
-    this.phone.group.visible = false;
+    this.phone.stow(true);
     this.mode = 'desk';
     this.fovTarget = 36;
   }
@@ -378,7 +379,7 @@ export class Game {
   }
 
   private applyDebug() {
-    this.audio.init(this.world.hums);
+    this.audio.init(this.world.hums, this.world.fires.map((f) => f.lightPos));
     this.started = true;
     screen.value = 'playing';
     fade.value = 0;
@@ -416,11 +417,31 @@ export class Game {
         this.walker.body.position.copy(from).setY(0);
         this.walker.yaw = Math.atan2(-(t.x - from.x), -(t.z - from.z));
         this.walker.pitch = n('pitch') ?? -0.45;
-        if (params.has('flash')) this.phone.setLamp(this.walker.toggleFlashlight());
+        if (params.has('flash')) {
+          this.phone.setLamp(this.walker.toggleFlashlight());
+          this.phone.takeOut('low');
+        }
       };
       place();
     }
     if (params.has('tirechange')) this.story.debugTire(params.get('tirechange') || 'trunk');
+    if (params.has('look')) {
+      // parado sobre la calle mirando algo (para capturas): &look=fire|fire1|fire2|nandu&d=metros
+      const what = params.get('look') ?? 'fire';
+      const target = what === 'nandu' ? this.world.nandu!.group.position : this.world.fires[Number(what.slice(4) || 0)].lightPos;
+      const d = n('d') ?? 7;
+      let best = 0;
+      for (let s = 0; s < this.path.length; s += 1)
+        if (this.path.pointAt(s).distanceTo(target) < this.path.pointAt(best).distanceTo(target)) best = s;
+      this.car.s = Math.max(0, best - d - 6);
+      this.story.lockDrive = true;
+      this.story.state = 'end'; // sin eventos de la historia
+      this.exitCar(0, () => null);
+      const from = this.path.pointAt(Math.max(0, best - d));
+      this.walker.body.position.copy(from);
+      this.walker.yaw = Math.atan2(-(target.x - from.x), -(target.z - from.z));
+      this.walker.pitch = n('pitch') ?? -0.05;
+    }
     if (params.has('home')) this.story.debugHome();
     if (params.has('house')) this.story.debugHouse();
     if (params.has('desk')) this.story.debugDesk();
@@ -475,7 +496,7 @@ export class Game {
     // en pausa no hace falta dibujar a 60 cuadros por segundo
     if (this.paused && this.frame % 6 !== 0) return;
     if (!this.paused) this.adaptResolution(raw);
-    if (this.started && !this.paused) this.update(dt);
+    if (this.started && !this.paused) for (let i = 0; i < STEPS; i++) this.update(dt);
     else if (!this.started) {
       // pantalla de título: la cámara mira despacito
       this.time += dt;
@@ -538,10 +559,17 @@ export class Game {
     story.update(dt);
     if (this.home.group.visible) this.home.update(dt);
     this.updateRain(dt);
+    // el ñandú brama cuando pasás por al lado (una vez)
+    const nandu = world.nandu;
+    if (nandu && !nandu.boomed && audio.started && nandu.group.position.distanceTo(car.group.position) < 15) {
+      nandu.boomed = true;
+      audio.nanduBoom(nandu.group.position.clone().setY(1.4));
+    }
     audio.setDrive(Math.min(1, Math.abs(car.speed) / 9), car.throttle);
     audio.updateListener(this.camera);
 
     if (usingPhone) {
+      hintAction.value = null;
       this.phoneControls();
       input.endFrame();
       return;
@@ -560,6 +588,7 @@ export class Game {
       true,
     );
     let text = '';
+    let action: 'click' | 'hold' | null = null;
     let holding = false;
     const hit = hits[0];
     const it = hit?.object.userData.interactable as Interactable | undefined;
@@ -567,6 +596,7 @@ export class Game {
       const h = it.hint(hit);
       if (h) {
         text = h;
+        action = it.hold && h.includes('mantené') ? 'hold' : 'click';
         if (this.input.clicked) it.click(hit);
         if (it.hold && this.input.held) {
           it.hold(dt);
@@ -576,6 +606,7 @@ export class Game {
     }
     if (!holding) this.story.tireRelease();
     hint.value = text;
+    hintAction.value = action;
   }
 
   /** lluvia: gotas, piso mojado y el sonido según dónde estés */
@@ -593,15 +624,31 @@ export class Game {
     const desk = this.mode === 'desk';
     aiming.value = !desk;
     car.update(dt, input, true, false, false);
-    if (desk) this.deskControls();
+    if (desk) {
+      hintAction.value = null;
+      this.deskControls();
+    }
     else {
       walker.colliders = home.group.visible ? [...car.colliders(), ...home.colliders()] : car.colliders();
       walker.update(dt, input);
       if (input.pressed.has('KeyF')) {
+        // la linterna es la del celular: prenderla lo saca del bolsillo, apagarla lo guarda
         audio.click();
-        phone.setLamp(walker.toggleFlashlight());
+        const on = walker.toggleFlashlight();
+        phone.setLamp(on);
+        if (on && phone.state === 'pocket') phone.takeOut('low');
+        else if (!on && phone.state === 'low') phone.stow();
+      }
+      const readKey = input.pressed.has('KeyC') || (input.rightClicked && phone.state === 'read');
+      if (readKey && story.phoneFree) {
+        audio.click();
+        if (phone.state === 'read') {
+          if (walker.flashOn) phone.takeOut('low');
+          else phone.stow();
+        } else phone.takeOut('read');
       }
       this.interact(2.2, dt);
+      if (!hint.value && phone.state === 'read') hint.value = 'C: guardar el celular';
     }
     // acercar la vista a la pantalla al sentarse
     if (Math.abs(this.camera.fov - this.fovTarget) > 0.05) {
@@ -629,6 +676,112 @@ export class Game {
       story.onLaptopClick(lap.click());
     }
     hint.value = lap.view !== 'desktop' ? '' : lap.overAge && lap.ageEnabled ? 'Click: abrir' : 'Mouse: mover el cursor · Click: abrir';
+  }
+
+  private diego: THREE.Group | null = null;
+  /** Diego agachado (el jugador no tiene cuerpo: solo aparece en la foto) */
+  private diegoBody() {
+    if (this.diego) return this.diego;
+    const g = new THREE.Group();
+    const jacket = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.85 });
+    const jeans = new THREE.MeshStandardMaterial({ color: 0x252c3a, roughness: 0.9 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xb08468, roughness: 0.7 });
+    const hair = new THREE.MeshStandardMaterial({ color: 0x14100d, roughness: 0.9 });
+    const part = (geo: THREE.BufferGeometry, mat: THREE.Material, pos: number[], rot: number[] = [0, 0, 0]) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.fromArray(pos);
+      m.rotation.fromArray(rot as [number, number, number]);
+      m.castShadow = true;
+      g.add(m);
+      return m;
+    };
+    // agachado, mirando hacia -z (la rueda): muslos para adelante, espalda inclinada
+    for (const x of [-0.13, 0.13]) {
+      part(new THREE.CapsuleGeometry(0.085, 0.38, 4, 8), jeans, [x, 0.5, -0.18], [Math.PI / 2 - 0.25, 0, 0]);
+      part(new THREE.CapsuleGeometry(0.07, 0.36, 4, 8), jeans, [x, 0.25, -0.38], [0.15, 0, 0]);
+      part(new THREE.BoxGeometry(0.11, 0.08, 0.26), hair, [x, 0.04, -0.42]);
+    }
+    part(new THREE.CapsuleGeometry(0.2, 0.42, 4, 10), jacket, [0, 0.82, -0.05], [-0.55, 0, 0]);
+    part(new THREE.SphereGeometry(0.115, 12, 10), skin, [0, 1.13, -0.26]);
+    part(new THREE.SphereGeometry(0.12, 12, 10), hair, [0, 1.17, -0.22]);
+    for (const x of [-0.24, 0.24]) {
+      part(new THREE.CapsuleGeometry(0.06, 0.42, 4, 8), jacket, [x, 0.78, -0.32], [-1.1, 0, x > 0 ? -0.2 : 0.2]);
+      part(new THREE.SphereGeometry(0.05, 8, 6), skin, [x * 0.8, 0.62, -0.55]);
+    }
+    g.visible = false;
+    this.scene.add(g);
+    return (this.diego = g);
+  }
+
+  /**
+   * La foto que "Vos" manda al grupo: Diego agachado cambiando la rueda, sacada desde atrás, con flash.
+   * Se renderiza la escena desde una cámara a 3 m de su espalda.
+   */
+  takePhoto(tire: THREE.Vector3) {
+    const W = 360;
+    const H = 270;
+    const { walker, world, phone } = this;
+    const me = walker.body.position;
+    // Diego, agachado al lado de la rueda, mirándola
+    const away = me.clone().sub(tire).setY(0);
+    if (away.lengthSq() < 0.01) away.set(1, 0, 0);
+    away.normalize();
+    const diego = this.diegoBody();
+    diego.position.copy(tire).addScaledVector(away, 0.75).setY(0);
+    diego.rotation.y = Math.atan2(away.x, away.z);
+    diego.visible = true;
+    // la cámara: atrás de él, en diagonal hacia la cola del auto (sobre la calle, no adentro de un patio)
+    const back = this.path.tangentAt(this.car.s).setY(0).normalize().negate();
+    const from = away.clone().multiplyScalar(0.75).addScaledVector(back, 0.66).normalize();
+    const cam = new THREE.PerspectiveCamera(58, W / H, 0.05, 120);
+    cam.position.copy(diego.position).addScaledVector(from, 2.4).setY(1.5);
+    cam.lookAt(diego.position.x - from.x * 0.2, 0.7, diego.position.z - from.z * 0.2);
+    // el flash: se usa una de las luces reales del pool (agregar una luz recompila los shaders)
+    const flash = world.pool[world.pool.length - 1];
+    const saved = { pos: flash.position.clone(), color: flash.color.clone(), i: flash.intensity };
+    flash.position.copy(cam.position);
+    flash.color.setHex(0xf4f6ff);
+    flash.intensity = 26;
+    const phoneVis = phone.group.visible;
+    phone.group.visible = false;
+    const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType });
+    const fogDensity = (this.scene.fog as THREE.FogExp2).density;
+    (this.scene.fog as THREE.FogExp2).density = fogDensity * 0.8;
+    this.renderer.setRenderTarget(rt);
+    this.renderer.render(this.scene, cam);
+    this.renderer.setRenderTarget(null);
+    (this.scene.fog as THREE.FogExp2).density = fogDensity;
+    const px = new Float32Array(W * H * 4);
+    this.renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+    rt.dispose();
+    flash.position.copy(saved.pos);
+    flash.color.copy(saved.color);
+    flash.intensity = saved.i;
+    phone.group.visible = phoneVis;
+    diego.visible = false;
+    // revelado: exposición, curva tipo celular de noche, grano y viñeta
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d')!;
+    const img = g.createImageData(W, H);
+    const aces = (x: number) => Math.min(1, Math.max(0, (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)));
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = ((H - 1 - y) * W + x) * 4; // WebGL lee de abajo para arriba
+        const o = (y * W + x) * 4;
+        const dx = x / W - 0.5;
+        const dy = y / H - 0.5;
+        const vig = 1 - (dx * dx + dy * dy) * 1.3;
+        const noise = (Math.random() - 0.5) * 0.06;
+        for (let k = 0; k < 3; k++) {
+          const lin = aces(px[i + k] * 2.2 * vig);
+          img.data[o + k] = Math.max(0, Math.min(255, (Math.pow(lin, 1 / 2.2) + noise) * 255));
+        }
+        img.data[o + 3] = 255;
+      }
+    g.putImageData(img, 0, 0);
+    return c;
   }
 
   private v1 = new THREE.Vector3();

@@ -26,10 +26,10 @@ Abrí http://localhost:5173 y apretá **Arrancar**.
 |---|---|
 | **W / S** | Manejar: avanzar (el auto dobla solo) / frenar y retroceder |
 | **Mouse** | Mirar |
-| **Click** | Usar: celular, pantalla del GPS, luces, radio, bocina, puertas |
+| **Click** | Usar: celular, pantalla del GPS, luces, radio, bocina, puertas (la mira se vuelve una manito cuando hay algo para usar) |
 | **Mantener click** | Acciones largas (aflojar tuercas, levantar el auto) |
 | **Con el celular en la mano** | El mouse mueve el dedo · **Click** toca · **Backspace** atrás · **1-2-3** respuestas rápidas · **Click derecho** guardar |
-| **A pie** | **WASD** caminar · **Shift** correr · **F** linterna del celular |
+| **A pie** | **WASD** caminar · **Shift** correr · **F** linterna del celular · **C** sacar el celular para leerlo (y guardarlo) |
 | **Esc** | Pausa |
 
 ## Stack
@@ -38,6 +38,7 @@ Abrí http://localhost:5173 y apretá **Arrancar**.
 - [Preact](https://preactjs.com) + Signals para la interfaz encima del 3D
 - [Vite](https://vite.dev) + TypeScript
 - Web Audio API: casi todo el sonido es sintetizado y espacializado (HRTF); pasos, puertas y lluvia son grabaciones de Freesound
+- Texturas de asfalto, tierra y pastizal de [Poly Haven](https://polyhaven.com) (CC0)
 - Voces generadas con ElevenLabs (`tools/gen_voices.py`, la clave va en `.env.local`, fuera de git)
 
 ## Estructura
@@ -58,12 +59,13 @@ src/
     home.ts           la casa del final
     laptop.ts         la notebook: escritorio, chat de amigos y el Age
     world.ts          barrio procedural: casas, calles, postes, cables, semáforo
+    props.ts          fuegos en la calle y el ñandú del vecino
     rain.ts           lluvia y relámpagos
     audio.ts          todo el sonido
     post.ts           efectos de imagen
   ui/                 título, pausa, subtítulos, mira
 public/
-  models/ voices/ audio/ aoe/
+  models/ voices/ audio/ aoe/ textures/
 plan/                 plan del proyecto, decisiones, guion y fases
 tools/                scripts (voces, inspección de modelos)
 ```
@@ -81,11 +83,13 @@ tools/                scripts (voces, inspección de modelos)
 | `&mirror` · `&loop` · `&passenger` | El tipo en el espejo · dentro del bucle · con el tipo sentado atrás |
 | `&stranded` · `&out` | Recién reventada la rueda · ya afuera del auto |
 | `&tire=2&flash` | Parado frente a la goma reventada, con la linterna |
-| `&tirechange=trunk` (`nuts`, `jack`, `swap`, `locked`) | En un paso del cambio de rueda |
+| `&tirechange=trunk` (`nuts`, `jack`, `swap`, `locked`, `photo`) | En un paso del cambio de rueda (`photo`: llega la foto desde atrás) |
+| `&look=fire` (`fire1`, `fire2`, `nandu`) `&d=6` | Parado en la calle mirando un fuego o el ñandú |
 | `&home` · `&house` · `&desk` | Llegando a casa · adentro · en la notebook |
 | `&age` (`=loading`) | El menú del Age en la notebook |
 | `&rain=0.8` · `&exp=1.4` · `&pr=1` | Lluvia · exposición · resolución |
 | `&auto&speed=3` | El juego se juega solo (sin render) y escribe cada cambio de estado en la consola |
+| `&steps=8` | Simula varios pasos por cuadro (capturas en un navegador sin GPU) |
 
 Ejemplo: http://localhost:5173/?debug&green&s=120
 

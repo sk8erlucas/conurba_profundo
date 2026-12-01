@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoadPath } from './path';
+import { StreetFire, Nandu, nanduYard } from './props';
 import { mulberry32, range, pick, chance, type RNG } from './rng';
 import {
   brickTex,
@@ -8,9 +9,9 @@ import {
   plasterTex,
   chapaTex,
   metalDoorTex,
-  dirtRoadTex,
-  groundTex,
-  asphaltTex,
+  photoMat,
+  roadMarksTex,
+  dirtTracksTex,
   sidewalkTex,
   graffitiTex,
   tiledBox,
@@ -48,6 +49,9 @@ class Batcher {
 }
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...o });
+/** capa transparente que va encima de una textura de foto (marcas, huellas) */
+const overlay = (map: THREE.Texture) =>
+  new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, roughness: 0.9 });
 
 export interface Lamp {
   pos: THREE.Vector3;
@@ -58,7 +62,21 @@ export interface Lamp {
   power?: number;
   /** color de la luz real (por defecto, sodio) */
   color?: number;
+  /** si es un fuego: la luz tiembla con la llama */
+  fire?: StreetFire;
 }
+
+/** fuegos en la calle: [metros sobre el camino, lado (1 = derecha), distancia al centro, tamaño] */
+const FIRES: [number, number, number, number][] = [
+  // en la recta del tipo haciendo dedo (se ve en cada vuelta del bucle)
+  [150, -1, 5.6, 1],
+  // a lo lejos, en un baldío
+  [262, 1, 11, 1.3],
+  // detrás del auto varado (escena 3): la figura aparece contra el fuego
+  [-58, 1, 4.9, 1.1],
+];
+/** el patio del ñandú: [metros sobre el camino, lado] */
+const NANDU_AT: [number, number] = [236, 1];
 
 export type LightState = 'red' | 'yellow' | 'green';
 
@@ -126,7 +144,11 @@ export class World {
   /** silueta que aparece abajo del semáforo */
   figure: THREE.Group;
   hums: THREE.Vector3[] = [];
-  private pool: THREE.PointLight[] = [];
+  /** fuegos en la calle (y dónde suenan) */
+  fires: StreetFire[] = [];
+  nandu: Nandu | null = null;
+  /** las pocas luces reales, que se reparten entre los faroles más cercanos */
+  pool: THREE.PointLight[] = [];
   private poolTimer = 0;
   private tvMats: THREE.MeshStandardMaterial[] = [];
   private tvNext = [0, 0];
@@ -169,30 +191,43 @@ export class World {
     );
 
     // ---------- suelo y calles ----------
-    const gTex = groundTex();
-    gTex.repeat.set(120, 120);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), std({ map: gTex }));
+    // texturas de foto (Poly Haven, CC0) con una capa encima para las marcas
+    // pastizal: un mosaico cada ~3 m
+    const groundMat = photoMat('grass', 300, 300, { color: 0x707066 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(50, -0.02, -150);
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const asphalt = std({ map: asphaltTex(), roughness: 0.85 });
-    const dirt = std({ map: dirtRoadTex() });
-    this.addRibbon(0, path.asphaltEnd + 6, 7.2, 0, asphalt, 8, r);
-    for (const m of [asphalt, dirt, ground.material as THREE.MeshStandardMaterial, mats.sidewalk]) this.wetMats.push([m, m.roughness, m.color.clone()]);
-    this.addRibbon(path.asphaltEnd, path.length, 7, 1.6, dirt, 6, r);
+    // asfalto: 7,2 m de ancho, un mosaico de ~3 m (v da una vuelta cada 8 m)
+    const asphalt = photoMat('asphalt', 2.4, 8 / 3, { color: 0x68686a });
+    const marks = overlay(roadMarksTex());
+    // tierra: 7 m de ancho, un mosaico de ~2,5 m (v da una vuelta cada 6 m)
+    const dirt = photoMat('mud', 2.8, 2.4, { color: 0x655d52, normalScale: new THREE.Vector2(0.65, 0.65) });
+    const tracks = overlay(dirtTracksTex());
+    this.addRibbon(0, path.asphaltEnd + 6, 7.2, 0, [asphalt, marks], 8, r);
+    for (const m of [asphalt, dirt, groundMat, mats.sidewalk]) this.wetMats.push([m, m.roughness, m.color.clone()]);
+    this.addRibbon(path.asphaltEnd, path.length, 7, 1.6, [dirt, tracks], 6, r);
 
     // calle transversal del semáforo
-    const crossTex = asphaltTex().clone();
-    crossTex.needsUpdate = true;
-    const cross = new THREE.Mesh(new THREE.PlaneGeometry(path.crossWidth, 140), std({ map: crossTex, roughness: 0.85 }));
-    this.wetMats.push([cross.material, 0.85, cross.material.color.clone()]);
-    crossTex.repeat.set(1, 140 / 8);
+    const cross = new THREE.Mesh(
+      new THREE.PlaneGeometry(path.crossWidth, 140),
+      photoMat('asphalt', path.crossWidth / 3, 140 / 3, { color: 0x68686a }),
+    );
+    this.wetMats.push([cross.material, 1, cross.material.color.clone()]);
     cross.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
     cross.position.set(0, 0.006, path.intersectionZ);
     cross.receiveShadow = true;
     scene.add(cross);
+    const crossMarksTex = roadMarksTex().clone();
+    crossMarksTex.repeat.set(1, 140 / 8);
+    crossMarksTex.needsUpdate = true;
+    const crossMarks = new THREE.Mesh(cross.geometry, overlay(crossMarksTex));
+    crossMarks.rotation.copy(cross.rotation);
+    crossMarks.position.copy(cross.position).setY(0.008);
+    crossMarks.receiveShadow = true;
+    scene.add(crossMarks);
 
     // línea de frenado
     const stop = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.35), std({ color: 0x8c887a, transparent: true, opacity: 0.45 }));
@@ -242,7 +277,27 @@ export class World {
         const yaw = Math.atan2(face.x, face.z);
         const M = new THREE.Matrix4().compose(origin, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1));
         const d = range(r, 6, 9);
-        if (this.footprintClear(M, w + gap, d, 4.4)) {
+        const nanduLot = !this.nandu && side === NANDU_AT[1] && Math.abs(sMid - NANDU_AT[0]) < w / 2 + gap;
+        if (nanduLot) {
+          // la casa del ñandú: más atrás, con patio, alambrado y cartel
+          const M2 = new THREE.Matrix4().compose(
+            p.clone().addScaledVector(right, side * 9.2),
+            new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)),
+            new THREE.Vector3(1, 1, 1),
+          );
+          this.house(b, M2, w, d, gap, 0, r, mats, graffiti);
+          nanduYard(scene, M2, w + gap, 3.6);
+          const at = new THREE.Vector3(0.6, 0, 2.3).applyMatrix4(M2);
+          this.nandu = new Nandu(scene, at, yaw);
+          // lamparita pelada colgando de un palo del alambrado: ilumina el cartel y al ñandú
+          const bulbMat = std({ color: 0x332211, emissive: 0xffc070, emissiveIntensity: 3.5 });
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), bulbMat);
+          b.add(new THREE.BoxGeometry(0.07, 2.3, 0.07), mats.pole, M2, [0.9, 1.15, 3.75]);
+          b.add(new THREE.BoxGeometry(0.03, 0.03, 0.5), mats.iron, M2, [0.9, 2.25, 3.95]);
+          bulb.position.copy(new THREE.Vector3(0.9, 2.1, 4.15).applyMatrix4(M2));
+          scene.add(bulb);
+          this.lamps.push({ pos: bulb.position.clone(), on: true, flicker: false, mat: bulbMat, power: 0.22, color: 0xffc080 });
+        } else if (this.footprintClear(M, w + gap, d, 4.4)) {
           if (chance(r, 0.1)) this.emptyLot(b, M, w + gap, r, mats);
           else this.house(b, M, w, d, gap, onAsphalt ? 0 : range(r, 1, 2.5), r, mats, graffiti);
           // segunda fila: siluetas al fondo
@@ -374,6 +429,15 @@ export class World {
 
     b.build(scene);
 
+    // ---------- fuegos en la calle ----------
+    FIRES.forEach(([s0, sd, off, size], i) => {
+      const s = s0 < 0 ? path.length + s0 : s0;
+      const pos = path.pointAt(s).addScaledVector(path.rightAt(s), sd * off).setY(0);
+      const fire = new StreetFire(scene, pos, size, i + 1);
+      this.fires.push(fire);
+      this.lamps.push({ pos: fire.lightPos, on: true, flicker: false, mat: fire.coals, power: 0.75 * size, color: 0xff6a1a, fire });
+    });
+
     // ---------- semáforo ----------
     const z0 = path.intersectionZ;
     const hw = path.crossWidth / 2;
@@ -432,7 +496,7 @@ export class World {
   }
 
   /** Cinta de calle que sigue el camino. u = ancho, v = largo. */
-  private addRibbon(s0: number, s1: number, width: number, jitter: number, mat: THREE.Material, vScale: number, r: RNG) {
+  private addRibbon(s0: number, s1: number, width: number, jitter: number, mats: THREE.Material[], vScale: number, r: RNG) {
     const pos: number[] = [];
     const uv: number[] = [];
     const idx: number[] = [];
@@ -456,9 +520,13 @@ export class World {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.receiveShadow = true;
-    this.scene.add(mesh);
+    // la misma cinta para el material de foto y para la capa de marcas (encima)
+    mats.forEach((mat, i) => {
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.receiveShadow = true;
+      mesh.renderOrder = i;
+      this.scene.add(mesh);
+    });
   }
 
   private footprintClear(M: THREE.Matrix4, w: number, d: number, minDist: number) {
@@ -587,9 +655,14 @@ export class World {
     this.sky.position.copy(carPos);
 
     // faroles: brillo + parpadeo
+    for (const f of this.fires) f.update(_dt, t, carPos);
+    this.nandu?.update(_dt, t, carPos);
     for (const l of this.lamps) {
       let f = l.on ? 1 : 0;
-      if (l.on && l.flicker) f = Math.sin(t * 13.7 + l.pos.x) + Math.sin(t * 7.1 + l.pos.z) > 1.6 ? 0.05 : 1;
+      if (l.fire) {
+        l.fire.setOn(l.on);
+        f = l.fire.flick(t);
+      } else if (l.on && l.flicker) f = Math.sin(t * 13.7 + l.pos.x) + Math.sin(t * 7.1 + l.pos.z) > 1.6 ? 0.05 : 1;
       l.mat.emissiveIntensity = 3.5 * f;
       (l as any)._f = f;
     }

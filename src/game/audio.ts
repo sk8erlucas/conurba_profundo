@@ -24,7 +24,7 @@ export class AudioSys {
   private u = new THREE.Vector3();
   private q = new THREE.Quaternion();
 
-  init(humPositions: THREE.Vector3[] = []) {
+  init(humPositions: THREE.Vector3[] = [], firePositions: THREE.Vector3[] = []) {
     if (this.started) {
       this.ctx.resume();
       return;
@@ -47,6 +47,7 @@ export class AudioSys {
     this.startEngine();
     this.startWind();
     for (const p of humPositions) this.hum(p);
+    for (const p of firePositions) this.fire(p);
     this.started = true;
     this.loadSamples();
   }
@@ -200,6 +201,69 @@ export class AudioSys {
     const p = this.panner(pos, 1.5);
     p.panningModel = 'equalpower';
     g.connect(p).connect(this.master);
+  }
+
+  /** fuego en la calle: rugido grave + chasquidos de madera y goma, en 3D */
+  fire(pos: THREE.Vector3, level = 0.6) {
+    const c = this.ctx;
+    const roar = this.src(this.brown, true);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 380;
+    const g = c.createGain();
+    g.gain.value = 0.3 * level;
+    // chasquidos: 5 s de impulsos al azar, en loop
+    const buf = c.createBuffer(1, c.sampleRate * 5, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < 260; i++) {
+      const len = Math.floor(40 + Math.random() * 500);
+      const at = Math.floor(Math.random() * (d.length - len));
+      const amp = Math.random() ** 2.2;
+      for (let k = 0; k < len; k++) d[at + k] += (Math.random() * 2 - 1) * amp * Math.exp(-k / (len / 5));
+    }
+    const crackle = this.src(buf, true);
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 900;
+    const cg = c.createGain();
+    cg.gain.value = 0.8 * level;
+    const p = this.panner(pos, 2.2);
+    p.panningModel = 'equalpower';
+    roar.connect(lp).connect(g).connect(p);
+    crackle.connect(hp).connect(cg).connect(p);
+    p.connect(this.master);
+    roar.start(c.currentTime, Math.random() * 4);
+    crackle.start(c.currentTime, Math.random() * 4);
+  }
+
+  /** el ñandú brama: un "bmmm" grave y largo, como un tambor con la boca cerrada */
+  nanduBoom(pos: THREE.Vector3) {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const out = this.panner(pos, 3);
+    out.connect(this.master);
+    out.connect(this.reverbIn);
+    for (let k = 0; k < 2; k++) {
+      const t0 = t + k * 1.3;
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(78, t0);
+      o.frequency.exponentialRampToValueAtTime(62, t0 + 1.0);
+      const trem = c.createOscillator();
+      trem.frequency.value = 9;
+      const tg = c.createGain();
+      tg.gain.value = 0.25;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.5, t0 + 0.25);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.1);
+      trem.connect(tg).connect(g.gain);
+      o.connect(g).connect(out);
+      o.start(t0);
+      trem.start(t0);
+      o.stop(t0 + 1.2);
+      trem.stop(t0 + 1.2);
+    }
   }
 
   setDrive(speedNorm: number, throttle: number) {

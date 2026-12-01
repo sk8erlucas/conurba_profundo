@@ -8,7 +8,9 @@ export interface Msg {
   time?: string;
   /** sin señal: queda esperando */
   pending?: boolean;
-  kind?: 'text' | 'location';
+  kind?: 'text' | 'location' | 'photo';
+  /** la imagen de un mensaje 'photo' */
+  img?: HTMLCanvasElement;
 }
 
 export interface Chat {
@@ -161,8 +163,12 @@ const PHOTOS: { title: string; date: string; draw: (g: CanvasRenderingContext2D,
   },
 ];
 
-/** 'low' = en la mano mientras caminás (abajo a la derecha, con la linterna) */
-type PhoneState = 'rest' | 'up' | 'hand' | 'down' | 'low';
+/**
+ * 'rest'/'down' = en el asiento · 'up'/'hand' = en la mano, en el auto (el mouse mueve el dedo)
+ * 'low' = caminando, abajo a la derecha con la linterna · 'pocket' = guardado en el bolsillo
+ * 'read' = caminando, levantado para leer (se sigue mirando con el mouse)
+ */
+type PhoneState = 'rest' | 'up' | 'hand' | 'down' | 'low' | 'pocket' | 'read';
 
 /**
  * Celular 3D. La pantalla es un canvas 2D usado como textura.
@@ -210,6 +216,15 @@ export class Phone {
   private lowPos = new THREE.Vector3(0.15, -0.18, -0.3);
   private lowQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.55, 0.22, 0.1));
   private lowAnim = 1;
+  /** en el bolsillo: abajo, fuera de la vista */
+  private pocketPos = new THREE.Vector3(0.2, -0.5, -0.12);
+  private pocketQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.3, 0.3, 0.2));
+  /** guardándolo: pasa por acá (se ve cómo lo levanta y lo baja al bolsillo) */
+  private viaPos = new THREE.Vector3(0.12, -0.14, -0.3);
+  /** caminando y leyendo: adelante, un poco a la derecha y abajo */
+  private readPos = new THREE.Vector3(0.035, -0.045, -0.2);
+  private readQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.18, -0.1, 0));
+  private stowing = false;
   /** linterna prendida caminando (la luz la pone el que camina; acá solo la pantalla) */
   lamp = false;
   private dirty = true;
@@ -281,7 +296,12 @@ export class Phone {
   }
 
   isViewing(chatId: string) {
-    return this.state === 'hand' && this.view.kind === 'chat' && this.view.id === chatId;
+    return (this.state === 'hand' || this.state === 'read') && this.view.kind === 'chat' && this.view.id === chatId;
+  }
+
+  /** caminando: ¿lo tiene afuera (con la linterna o leyendo)? */
+  get out() {
+    return this.state === 'low' || this.state === 'read';
   }
 
   // ---------------- acciones ----------------
@@ -309,17 +329,53 @@ export class Phone {
     this.dirty = true;
   }
 
-  /** se lo lleva en la mano al bajarse del auto: queda abajo a la derecha de la vista */
-  holdLow() {
-    if (this.state !== 'hand' && this.state !== 'up') this.camera.attach(this.group);
+  /**
+   * Lo guarda en el bolsillo. Si está en el asiento, primero lo levanta (se ve) y después lo baja.
+   * `instant`: directo, sin animación (durante un fundido).
+   */
+  stow(instant = false) {
+    if (this.state === 'pocket') return;
+    if (this.group.parent !== this.camera) this.camera.attach(this.group);
     this.fromPos.copy(this.group.position);
     this.fromQuat.copy(this.group.quaternion);
-    this.state = 'low';
-    this.lowAnim = 0;
-    this.screenOn = true;
-    this.notification = null;
+    this.stowing = this.state === 'rest' || this.state === 'down';
+    this.state = 'pocket';
+    this.lamp = false;
+    this.anim = instant ? 1 : 0;
     this.history = [];
-    this.view = { kind: 'torch' };
+    this.view = { kind: 'lock' };
+    if (instant) {
+      this.group.position.copy(this.pocketPos);
+      this.group.quaternion.copy(this.pocketQuat);
+      this.group.visible = false;
+    }
+    this.dirty = true;
+  }
+
+  /** caminando: lo saca del bolsillo, para la linterna ('low') o para leer ('read') */
+  takeOut(to: 'low' | 'read') {
+    if (this.state === to) return;
+    if (this.group.parent !== this.camera) this.camera.attach(this.group);
+    if (this.state === 'pocket' && !this.group.visible) {
+      this.group.position.copy(this.pocketPos);
+      this.group.quaternion.copy(this.pocketQuat);
+    }
+    this.group.visible = true;
+    this.fromPos.copy(this.group.position);
+    this.fromQuat.copy(this.group.quaternion);
+    this.state = to;
+    this.lowAnim = 0;
+    this.vibrating = false;
+    this.screenOn = true;
+    if (to === 'low') {
+      this.history = [];
+      this.view = { kind: 'torch' };
+    } else {
+      // abre lo que llegó (o el grupo)
+      const id = this.notification?.chatId ?? 'grupo';
+      this.notification = null;
+      this.openChat(id);
+    }
     this.dirty = true;
   }
 
@@ -329,9 +385,14 @@ export class Phone {
   }
 
   putDown() {
-    if (!this.inHand && this.state !== 'low') return;
+    if (this.state === 'rest' || this.state === 'down') return;
     this.lamp = false;
-    if (this.state === 'low') this.view = { kind: 'lock' };
+    if (!this.inHand) this.view = { kind: 'lock' };
+    if (this.state === 'pocket' && !this.group.visible) {
+      this.group.position.copy(this.pocketPos);
+      this.group.quaternion.copy(this.pocketQuat);
+    }
+    this.group.visible = true;
     this.rest.attach(this.group);
     this.fromPos.copy(this.group.position);
     this.fromQuat.copy(this.group.quaternion);
@@ -398,7 +459,7 @@ export class Phone {
     if (!this.isViewing(chatId)) {
       c.unread++;
       this.screenOn = true;
-      if (this.state === 'low') {
+      if (this.state === 'low' || this.state === 'pocket' || this.state === 'read') {
         this.notification = { chatId, from, text, count: (this.notification?.count ?? 0) + 1 };
         this.vibrating = true;
         this.vibT = 0;
@@ -412,8 +473,8 @@ export class Phone {
     this.dirty = true;
   }
 
-  sendMine(chatId: string, text: string, kind: 'text' | 'location' = 'text') {
-    this.chats[chatId].messages.push({ from: 'Vos', text, me: true, time: this.clock, pending: this.signal === 0, kind });
+  sendMine(chatId: string, text: string, kind: 'text' | 'location' | 'photo' = 'text', img?: HTMLCanvasElement) {
+    this.chats[chatId].messages.push({ from: 'Vos', text, me: true, time: this.clock, pending: this.signal === 0, kind, img });
     if (kind === 'location') this.sharingLocation = true;
     this.dirty = true;
   }
@@ -477,6 +538,37 @@ export class Phone {
         this.group.quaternion.slerpQuaternions(this.fromQuat, new THREE.Quaternion(), k);
         if (this.anim >= 1) this.state = 'rest';
       }
+    } else if (this.state === 'pocket') {
+      if (this.anim < 1) {
+        // del asiento: sube a la vista y baja al bolsillo; de la mano: baja directo
+        this.anim = Math.min(1, this.anim + dt / (this.stowing ? 1.1 : 0.45));
+        const k = smooth(this.anim);
+        if (this.stowing) {
+          const a = 1 - k;
+          this.group.position
+            .copy(this.fromPos)
+            .multiplyScalar(a * a)
+            .addScaledVector(this.viaPos, 2 * a * k)
+            .addScaledVector(this.pocketPos, k * k);
+        } else this.group.position.lerpVectors(this.fromPos, this.pocketPos, k);
+        this.group.quaternion.slerpQuaternions(this.fromQuat, this.pocketQuat, k);
+        if (this.anim >= 1) this.group.visible = false;
+      }
+      if (this.vibrating) {
+        // en el bolsillo no se ve: solo el zumbido
+        const prev = this.vibT;
+        this.vibT += dt;
+        if ((prev % 2.6 > this.vibT % 2.6 || prev === 0) && this.vibT < 5.2) pulse = true;
+        if (this.vibT > 5.2) this.vibrating = false;
+      }
+    } else if (this.state === 'read') {
+      this.lowAnim = Math.min(1, this.lowAnim + dt / 0.45);
+      const k = smooth(this.lowAnim);
+      const t = performance.now() * 0.001;
+      this.group.position.lerpVectors(this.fromPos, this.readPos, k);
+      this.group.position.x += Math.sin(t * 1.3) * 0.0012 * k;
+      this.group.position.y += Math.sin(t * 1.9) * 0.0015 * k;
+      this.group.quaternion.slerpQuaternions(this.fromQuat, this.readQuat, k);
     } else if (this.state === 'low') {
       this.lowAnim = Math.min(1, this.lowAnim + dt / 0.5);
       const k = smooth(this.lowAnim);
@@ -525,7 +617,10 @@ export class Phone {
     if (microOn) bright *= 0.45 + Math.random() * 0.6;
     this.mat.color.setScalar(bright);
     const low = this.state === 'low';
-    this.glow.intensity = this.screenOn ? (this.inHand ? 0.3 : low ? (this.lamp ? 0.22 : 0.12) : 0.08) * (microOn ? 0.5 : 1) : 0;
+    this.glow.intensity =
+      this.screenOn && this.state !== 'pocket'
+        ? (this.inHand || this.state === 'read' ? 0.3 : low ? (this.lamp ? 0.22 : 0.12) : 0.08) * (microOn ? 0.5 : 1)
+        : 0;
     this.torch.intensity = 60;
     const torchOn = this.flashlight && !low;
     if (this.torch.visible !== torchOn) this.torch.visible = torchOn;
@@ -777,7 +872,8 @@ export class Phone {
       g.fillText(c.name, 130, y + 50);
       g.font = `400 23px ${FONT}`;
       g.fillStyle = '#8696a0';
-      const preview = c.typing ? 'escribiendo…' : last ? `${last.me ? 'Vos' : last.from}: ${last.kind === 'location' ? '📍 Ubicación' : last.text}` : '';
+      const body = last?.kind === 'location' ? '📍 Ubicación' : last?.kind === 'photo' ? '📷 Foto' : last?.text;
+      const preview = c.typing ? 'escribiendo…' : last ? `${last.me ? 'Vos' : last.from}: ${body}` : '';
       g.fillText(preview.length > 30 ? preview.slice(0, 29) + '…' : preview, 130, y + 88);
       g.textAlign = 'right';
       g.font = `400 20px ${FONT}`;
@@ -892,6 +988,26 @@ export class Phone {
         g.font = `400 18px ${FONT}`;
         g.textAlign = 'right';
         g.fillText(`${m.time}  ${m.pending ? '🕓' : '✓✓'}`, x + maxW - 16, y + h - 10);
+        continue;
+      }
+      if (m.kind === 'photo' && m.img) {
+        const iw = maxW - 16;
+        const ih = (iw * m.img.height) / m.img.width;
+        const h = ih + 52;
+        y -= h + 10;
+        const x = m.me ? W - maxW - 24 : 24;
+        g.fillStyle = m.me ? '#005c4b' : '#202c33';
+        this.rr(x, y, maxW, h, 18);
+        g.fill();
+        g.save();
+        this.rr(x + 8, y + 8, iw, ih, 12);
+        g.clip();
+        g.drawImage(m.img, x + 8, y + 8, iw, ih);
+        g.restore();
+        g.fillStyle = 'rgba(233,237,239,0.6)';
+        g.font = `400 18px ${FONT}`;
+        g.textAlign = 'right';
+        g.fillText(m.time + (m.me ? '  ✓✓' : ''), x + maxW - 16, y + h - 14);
         continue;
       }
       g.font = `400 28px ${FONT}`;

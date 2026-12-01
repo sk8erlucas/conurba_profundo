@@ -11,8 +11,20 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 }
 .crosshair.active { transform: scale(2.2); background: rgba(255, 255, 255, 0.9); }
 
+.hand {
+  /* la punta del dedo queda justo en el centro de la pantalla */
+  position: absolute; left: 50%; top: 50%; margin: -3px 0 0 -13px;
+  filter: drop-shadow(0 0 3px rgba(0,0,0,0.8)); animation: handIn 0.12s ease-out;
+}
+@keyframes handIn { from { transform: scale(0.6); opacity: 0; } }
+.mouse { flex: none; }
+.mouse .btn { fill: #f2ede2; }
+.mouse.hold .btn { animation: holdBlink 0.9s ease-in-out infinite; }
+@keyframes holdBlink { 50% { fill: #f2a24a; } }
+
 .hint {
   position: absolute; left: calc(50% + 120px); top: 50%; transform: translateY(-50%); padding: 4px 12px; background: rgba(0,0,0,0.45); border-radius: 4px; white-space: nowrap;
+  display: flex; align-items: center; gap: 9px;
   font-size: 15px; letter-spacing: 0.04em; color: #f2ede2; text-shadow: 0 0 6px #000, 0 0 2px #000;
 }
 .progress {

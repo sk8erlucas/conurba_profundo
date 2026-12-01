@@ -134,6 +134,21 @@ Cada fase termina con algo **jugable**. No pasar a la siguiente sin cerrar la an
 - [ ] Voces nuevas de la escena 3 (ver ⬜ en `06-guion-voces.md`)
 - [ ] Escena 4: el baúl
 
+## Fase 2h: 5º playtest (2026-12-01)
+- [x] El zip de itch estaba viejo (26/11): se regenera con `npm run package:itch` (ver pasos en `itch/ITCH.md`)
+- [x] Al bajarse, Diego agarra el celular del asiento y **se lo guarda en el bolsillo** (ya no queda delante de la cara)
+- [x] Caminando: **F** saca el celular con la linterna (y apagarla lo guarda) · **C** lo levanta para leer, sin dejar de mirar con el mouse
+- [x] Sin subtítulos con el texto de los mensajes: el celular **vibra** y avisa que hay mensajes; si no los leés, quedan sin leer. Diego solo contesta lo de Gasoil ("¿Solo?…") si lo leyó
+- [x] **La foto es real**: se renderiza la escena desde atrás tuyo, con flash, con Diego agachado junto a la rueda. Sale desde tu celular (vos no la mandaste) y te enterás porque Luchex pregunta. Si no lo mirás, Diego lo saca solo
+- [x] La mira se vuelve una **manito** sobre lo que se puede usar, con un mouse chiquito con el botón izquierdo marcado (titila si hay que mantener)
+- [x] Texturas de foto (Poly Haven, CC0): **asfalto**, **pastizal** y **tierra**
+- [x] **Fuegos en la calle**: cubiertas quemándose con llamas, brasas, chispas, humo, luz que tiembla y sonido 3D. Uno en la recta del bucle, otro en un baldío y otro detrás del auto varado (la figura aparece contra el fuego)
+- [x] **El ñandú del vecino**: patio con alambrado, cartel "CUIDADO CON EL ÑANDÚ", lamparita; te sigue con el cuello y brama cuando pasás
+- [x] Tema oficial del Age (del video de título del juego instalado) en `public/aoe/theme.mp3`
+- [x] 6 voces nuevas de la escena 3 (`diego_saco`, `diego_figura`, `diego_adentro`, `diego_foto`, `diego_trabas`, `diego_baul`)
+- [ ] Voz que falta: `tipo_oido`
+- [ ] Escena 4: el baúl
+
 ## Fase 2d: Escena 3, la rueda (ver [03-guion-y-escenas.md](03-guion-y-escenas.md#escena-3-la-rueda-pinchada-plan))
 - [x] Responder D-29 a D-32 (una figura, lineal, un final, el baúl abre la escena 4)
 - [x] Caminar fuera del auto + colisión simple

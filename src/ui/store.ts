@@ -2,6 +2,8 @@ import { signal } from '@preact/signals';
 
 export const screen = signal<'title' | 'playing' | 'paused' | 'end'>('title');
 export const hint = signal('');
+/** la mira apunta a algo que se puede usar: click o mantener apretado (cambia a una manito) */
+export const hintAction = signal<'click' | 'hold' | null>(null);
 /** con el celular en la mano no se muestra la mira */
 export const aiming = signal(true);
 export const subtitle = signal<{ speaker?: string; text: string } | null>(null);
