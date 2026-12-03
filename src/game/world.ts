@@ -18,7 +18,7 @@ import {
 } from './textures';
 
 /** Junta geometrías por material para tener pocas draw calls. */
-class Batcher {
+export class Batcher {
   private groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -34,7 +34,7 @@ class Batcher {
     arr.push(g);
   }
 
-  build(scene: THREE.Scene, shadows = true) {
+  build(scene: THREE.Object3D, shadows = true) {
     for (const [mat, geoms] of this.groups) {
       const merged = mergeGeometries(geoms, false);
       if (!merged) continue;
@@ -488,8 +488,10 @@ export class World {
     scene.add(this.sky);
 
     // pool de luces reales: solo los faroles más cercanos iluminan de verdad
-    for (let i = 0; i < 3; i++) {
+    // (3 en el conurbano; en el country, lleno de faroles, se prenden 2 más: ver setPoolSize)
+    for (let i = 0; i < 5; i++) {
       const l = new THREE.PointLight(0xff9440, 0, 30, 1.6);
+      l.visible = i < 3;
       scene.add(l);
       this.pool.push(l);
     }
@@ -625,6 +627,13 @@ export class World {
     // baldío con alambrado caído y basura
     for (let x = -w / 2; x <= w / 2; x += 2.5) b.add(new THREE.BoxGeometry(0.08, 1.5, 0.08), mats.pole, M, [x, 0.7, 0.5], [range(r, -0.2, 0.2), 0, range(r, -0.2, 0.2)]);
     for (let i = 0; i < 6; i++) b.add(new THREE.SphereGeometry(0.3, 7, 5), mats.bag, M, [range(r, -w / 2, w / 2), 0.2, range(r, -6, 0)], [0, 0, 0], range(r, 0.7, 1.4));
+  }
+
+  /**
+   * cuántas luces reales hay (3 o 5). Cambiarlo recompila los shaders: hacerlo con la pantalla en negro.
+   */
+  setPoolSize(n: number) {
+    this.pool.forEach((l, i) => (l.visible = i < n));
   }
 
   /** luces de otro lugar (la casa del final) que también usan el pool de luces reales */

@@ -14,7 +14,7 @@ export interface Corner {
  * Recorrido "sobre rieles". El auto solo avanza/retrocede por este camino
  * y dobla solo. Coordenadas XZ en metros; el auto arranca mirando hacia -Z.
  */
-const POINTS: [number, number][] = [
+const BARRIO: [number, number][] = [
   [0, 8],
   [0, -110],
   [90, -110],
@@ -23,10 +23,22 @@ const POINTS: [number, number][] = [
   [20, -340],
 ];
 
-export const STREETS = ['Av. Los Ceibos', 'Calle Las Tunas', 'Pasaje 1532', 'Calle Sin Nombre', 'Calle El Ombú'];
+const BARRIO_STREETS = ['Av. Los Ceibos', 'Calle Las Tunas', 'Pasaje 1532', 'Calle Sin Nombre', 'Calle El Ombú'];
 export const DESTINATION = 'Country Los Alerces';
 
 const RADIUS = 10;
+
+/** otro recorrido (por ejemplo, adentro del country) */
+export interface PathOpts {
+  points: [number, number][];
+  /** nombre de cada tramo (uno más que las curvas) */
+  streets: string[];
+  /** radio de cada curva (por defecto 10 m) */
+  radii?: number[];
+  destination: string;
+  /** metros que faltan después del final del recorrido (para el GPS) */
+  extra?: number;
+}
 
 export class RoadPath {
   curve = new THREE.CurvePath<THREE.Vector3>();
@@ -44,8 +56,16 @@ export class RoadPath {
   samples: THREE.Vector3[] = [];
   /** polilínea para el mapa del GPS */
   polyline: THREE.Vector3[] = [];
+  readonly streets: string[];
+  readonly destination: string;
+  /** lo que falta después del final (el conurbano no termina en el descampado: quedan ~12 km) */
+  readonly extra: number;
 
-  constructor() {
+  constructor(opts?: PathOpts) {
+    const POINTS = opts?.points ?? BARRIO;
+    const STREETS = (this.streets = opts?.streets ?? BARRIO_STREETS);
+    this.destination = opts?.destination ?? DESTINATION;
+    this.extra = opts?.extra ?? 11800;
     const v = (p: [number, number]) => new THREE.Vector3(p[0], 0, p[1]);
     let prev = v(POINTS[0]);
     let acc = 0;
@@ -53,8 +73,9 @@ export class RoadPath {
       const corner = v(POINTS[i]);
       const dirIn = corner.clone().sub(v(POINTS[i - 1])).normalize();
       const dirOut = v(POINTS[i + 1]).sub(corner).normalize();
-      const a = corner.clone().addScaledVector(dirIn, -RADIUS);
-      const b = corner.clone().addScaledVector(dirOut, RADIUS);
+      const R = opts?.radii?.[i - 1] ?? RADIUS;
+      const a = corner.clone().addScaledVector(dirIn, -R);
+      const b = corner.clone().addScaledVector(dirOut, R);
       const line = new THREE.LineCurve3(prev, a);
       const arc = new THREE.QuadraticBezierCurve3(a, corner, b);
       this.curve.add(line);
@@ -68,11 +89,12 @@ export class RoadPath {
     }
     this.curve.add(new THREE.LineCurve3(prev, v(POINTS[POINTS.length - 1])));
     this.length = this.curve.getLength();
-    this.asphaltEnd = this.corners[0].s - RADIUS;
+    // en el country es todo asfalto
+    this.asphaltEnd = opts ? Infinity : this.corners[0].s - RADIUS;
 
     for (let s = 0; s <= this.length; s += 2) this.samples.push(this.pointAt(s));
     // la calle transversal del semáforo también cuenta
-    for (let x = -70; x <= 70; x += 2) this.samples.push(new THREE.Vector3(x, 0, this.intersectionZ));
+    if (!opts) for (let x = -70; x <= 70; x += 2) this.samples.push(new THREE.Vector3(x, 0, this.intersectionZ));
     for (let s = 0; s <= this.length; s += 4) this.polyline.push(this.pointAt(s));
   }
 
@@ -97,7 +119,7 @@ export class RoadPath {
   streetAt(s: number) {
     let i = 0;
     while (i < this.corners.length && s > this.corners[i].s) i++;
-    return STREETS[i];
+    return this.streets[i];
   }
   /** distancia mínima de un punto XZ a la calle (centro) */
   distToRoad(p: THREE.Vector3) {

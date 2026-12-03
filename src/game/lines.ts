@@ -69,6 +69,12 @@ export const LINES = {
   diego_trabas: { speaker: 'Diego', text: 'Dale, dale, abrite… ¡Abrite!', emotion: '[desesperado, forcejeando]' },
   diego_baul: { speaker: 'Diego', text: '¿Qué… qué hay en el baúl?', emotion: '[susurro, aterrado]' },
 
+  // --- Escena 8: la llegada al country ---
+  diego_country: { speaker: 'Diego', text: 'Los Alerces. Por fin… luz.', emotion: '[aliviado, exhalando largo]' },
+  diego_garita: { speaker: 'Diego', text: '¿No hay nadie en la garita? Siempre hay alguien…', emotion: '[extrañado, en voz baja]' },
+  diego_barrera: { speaker: 'Diego', text: '¿Y eso…? La barrera. Se bajó sola.', emotion: '[susurro, mirando por el espejo]' },
+  diego_nadie: { speaker: 'Diego', text: 'Todo prendido y ni un alma. Ni un perro.', emotion: '[en voz baja, inquieto]' },
+
   // --- Final: llegar a casa ---
   diego_llegue: { speaker: 'Diego', text: 'Llegué. Llegué, la puta madre.', emotion: '[aliviado, exhalando, casi riéndose]' },
   diego_casa: { speaker: 'Diego', text: 'Bueno. Ahora sí… a jugar.', emotion: '[más tranquilo, exhalando]' },

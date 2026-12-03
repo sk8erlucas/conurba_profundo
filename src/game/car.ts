@@ -324,6 +324,15 @@ export class Car {
             if (dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) < 0.06) {
               roughnessFactor = max(roughnessFactor, 0.93);
               metalnessFactor = 0.0;
+            }
+            // tapizado del techo (todo lo que mira para abajo): mate. Si no, las lucecitas del tablero
+            // y la pantalla del GPS dejaban manchas verdes y azules en el techo
+            {
+              vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix) * (gl_FrontFacing ? 1.0 : -1.0);
+              if (wn.y < -0.55) {
+                roughnessFactor = 1.0;
+                metalnessFactor = 0.0;
+              }
             }`,
           );
         };
@@ -506,6 +515,15 @@ export class Car {
       out.push({ kind: 'seg', a, b, r: 0.06 });
     }
     return out;
+  }
+
+  /** pasa a otro recorrido (llegando al country) */
+  setPath(path: RoadPath, s: number) {
+    this.path = path;
+    this.s = s;
+    this.speed = 0;
+    this.parked = null;
+    this.place(0);
   }
 
   /** devuelve true si en este frame el auto dio el "tironcito" contra el semáforo */

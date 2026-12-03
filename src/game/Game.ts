@@ -10,7 +10,8 @@ import { Post } from './post';
 import { Story, HITCH_S } from './story';
 import { Walker } from './walk';
 import { Rain } from './rain';
-import { Home } from './home';
+import { Home, HOME } from './home';
+import { Country } from './country';
 import { TireKit } from './tirekit';
 import { screen, hint, hintAction, fade, aiming } from '../ui/store';
 
@@ -58,6 +59,10 @@ export class Game {
   rain: Rain;
   /** la casa de Diego (el final) */
   home: Home;
+  /** escena 8: la llegada al country */
+  country: Country;
+  private fogNear = new THREE.Color(0x0b0705);
+  private fogIn = new THREE.Color(0x0e1320);
   /** escena 3: herramientas y zonas para cambiar la rueda */
   kit: TireKit;
   /** 'car' = sentado manejando · 'walk' = a pie · 'desk' = sentado frente a la notebook */
@@ -112,6 +117,8 @@ export class Game {
     this.walker.onStep = () => this.audio.step();
     this.home = new Home(this.scene);
     this.world.addLamps(this.home.lamps);
+    this.country = new Country(this.scene);
+    this.world.addLamps(this.country.lamps);
     this.rain = new Rain(this.scene, hemi);
     // adentro del auto y de la casa no llueve
     this.rain.setDry(0, this.car.group, new THREE.Vector3(-0.5, -1, -2.7), new THREE.Vector3(1.3, 1.62, 2.7));
@@ -321,7 +328,12 @@ export class Game {
   arriveHome() {
     const { car, walker, home, audio } = this;
     home.show();
+    this.country.show();
+    this.world.setPoolSize(5);
+    car.setPath(this.country.path, this.country.path.length - 2);
     car.parked = home.park;
+    this.gps.setPath(this.country.path, 47);
+    this.gps.arrived = true;
     car.flat = 0;
     car.speed = 0;
     car.doorTarget = 0;
@@ -341,6 +353,38 @@ export class Game {
     }
     audio.outside = false;
     this.gps.setMode('normal');
+  }
+
+  /**
+   * escena 8: el auto aparece afuera del country, sobre la tierra, mirando el portón.
+   * Se maneja (W) por la avenida y la calle hasta la entrada de casa.
+   */
+  arriveCountry() {
+    const { car, walker, home, audio, country, gps } = this;
+    home.show();
+    country.show();
+    this.world.setPoolSize(5);
+    car.setPath(country.path, 2);
+    car.flat = 0;
+    car.lift = 0;
+    car.doorTarget = 0;
+    car.lookYaw = 0;
+    car.lookPitch = -0.05;
+    car.maxSpeed = 6;
+    if (!car.headlightsOn) car.toggleHeadlights();
+    if (this.mode !== 'car') {
+      walker.leave();
+      this.phone.group.visible = true;
+      this.phone.putDown();
+      car.head.add(this.camera);
+      this.camera.position.set(0, 0, 0);
+      this.camera.rotation.set(0, 0, 0);
+      this.mode = 'car';
+    }
+    audio.outside = false;
+    // 00:44
+    gps.setPath(country.path, 44);
+    this.story.lockDrive = false;
   }
 
   /** se sienta frente a la notebook: la vista se acerca a la pantalla y el mouse mueve el cursor */
@@ -441,6 +485,20 @@ export class Game {
       this.walker.body.position.copy(from);
       this.walker.yaw = Math.atan2(-(target.x - from.x), -(target.z - from.z));
       this.walker.pitch = n('pitch') ?? -0.05;
+    }
+    if (params.has('country')) {
+      // llegando al country (&country=metros del recorrido)
+      this.story.debugCountry();
+      if (params.get('country')) this.car.s = Number(params.get('country'));
+    }
+    if (params.has('at')) {
+      // parado a pie en el country (para capturas): &country&at=x,z (relativo a la casa)&yaw&pitch
+      const [x, z] = params.get('at')!.split(',').map(Number);
+      this.story.lockDrive = true;
+      this.exitCar(n('yaw') ?? 0, () => null);
+      this.walker.body.position.set(HOME.x + x, 0, HOME.z + z);
+      this.walker.yaw = n('yaw') ?? 0;
+      this.walker.pitch = n('pitch') ?? -0.1;
     }
     if (params.has('home')) this.story.debugHome();
     if (params.has('house')) this.story.debugHouse();
@@ -555,9 +613,11 @@ export class Game {
     world.update(dt, this.time, car.group.position);
     let near = Infinity;
     for (const l of world.lamps) if (l.on) near = Math.min(near, l.pos.distanceTo(car.group.position));
-    car.setStreetLight(Math.max(0, 1 - near / 13));
+    // (en el country hay faroles por todos lados: la luz que entra al auto, más suave)
+    car.setStreetLight(Math.max(0, 1 - near / 13) * (1 - 0.75 * this.country.inside));
     story.update(dt);
     if (this.home.group.visible) this.home.update(dt);
+    this.updateCountry(dt);
     this.updateRain(dt);
     // el ñandú brama cuando pasás por al lado (una vez)
     const nandu = world.nandu;
@@ -608,6 +668,24 @@ export class Game {
     hint.value = text;
     hintAction.value = action;
   }
+
+  /** adentro del country: menos niebla, más luz, y el mundo de afuera se calla */
+  private updateCountry(dt: number) {
+    const { country } = this;
+    if (!country.group.visible) return;
+    const viewer = this.camera.getWorldPosition(this.v1);
+    country.update(dt, viewer, this.car.s);
+    const k = country.inside;
+    const fog = this.scene.fog as THREE.FogExp2;
+    fog.density = THREE.MathUtils.lerp(0.032, 0.02, k);
+    fog.color.copy(this.fogNear).lerp(this.fogIn, k);
+    this.rain.hemiBase = THREE.MathUtils.lerp(0.35, 0.5, k);
+    if (Math.abs(k - this.ambK) > 0.02) {
+      this.ambK = k;
+      this.audio.setAmbience(1 - k);
+    }
+  }
+  private ambK = 0;
 
   /** lluvia: gotas, piso mojado y el sonido según dónde estés */
   private updateRain(dt: number) {
@@ -660,6 +738,7 @@ export class Game {
     world.update(dt, this.time, walker.body.position);
     story.update(dt);
     if (home.group.visible) home.update(dt);
+    this.updateCountry(dt);
     this.updateRain(dt);
     audio.setDrive(0, 0);
     audio.updateListener(this.camera);
@@ -737,7 +816,7 @@ export class Game {
     cam.position.copy(diego.position).addScaledVector(from, 2.4).setY(1.5);
     cam.lookAt(diego.position.x - from.x * 0.2, 0.7, diego.position.z - from.z * 0.2);
     // el flash: se usa una de las luces reales del pool (agregar una luz recompila los shaders)
-    const flash = world.pool[world.pool.length - 1];
+    const flash = world.pool[2];
     const saved = { pos: flash.position.clone(), color: flash.color.clone(), i: flash.intensity };
     flash.position.copy(cam.position);
     flash.color.setHex(0xf4f6ff);
@@ -814,7 +893,7 @@ export class Game {
     if (story.state === 'red' && car.s < this.path.stopS - 0.1) input.keys.add('KeyW');
     else if (story.state === 'red') input.keys.delete('KeyW');
     else if (wantStop || story.state === 'boarding') input.keys.delete('KeyW');
-    else if (story.state === 'drive' || story.state === 'passenger') input.keys.add('KeyW');
+    else if (story.state === 'drive' || story.state === 'passenger' || story.state === 'country') input.keys.add('KeyW');
   }
 
   /** el mouse mueve el dedo sobre la pantalla del celular */

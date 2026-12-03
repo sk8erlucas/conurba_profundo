@@ -59,7 +59,6 @@ export class Home {
     const fabric = std({ color: 0x343a44, roughness: 1 });
     const black = std({ color: 0x0b0b0c, roughness: 0.4 });
     const metal = std({ color: 0x9a9ca0, roughness: 0.35, metalness: 0.8 });
-    const lawn = std({ color: 0x18230f, roughness: 1 });
     const concrete = std({ color: 0x77736c, roughness: 0.75 });
     const hedge = std({ color: 0x0f1a0b, roughness: 1 });
     const glass = new THREE.MeshBasicMaterial({ color: 0x1a2028, transparent: true, opacity: 0.22, depthWrite: false });
@@ -77,17 +76,10 @@ export class Home {
       if (solid) this.walls.push({ x, z, w, d });
     };
 
-    // ---------- afuera ----------
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(70, 70), lawn);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, 0.004, 6);
-    ground.receiveShadow = true;
-    G.add(ground);
+    // ---------- afuera (el pasto, la calle y los vecinos los pone country.ts) ----------
     // camino de entrada para el auto y senda de lajas hasta la puerta
     box(3.6, 0.03, 26, concrete, 2.0, 0.015, 13);
     for (let i = 0; i < 6; i++) box(0.7, 0.03, 0.5, concrete, 0.6 - i * 0.38, 0.016, 5.2 - i * 0.95);
-    // calle del country
-    box(70, 0.02, 7, std({ color: 0x222224, roughness: 0.6 }), 0, 0.012, 29.5);
     // cercos de ligustro
     for (const x of [-15, 15]) box(1, 1.6, 34, hedge, x, 0.8, 8);
     box(31, 1.6, 1, hedge, 0, 0.8, -9);
@@ -102,14 +94,6 @@ export class Home {
       const top = new THREE.Mesh(new THREE.SphereGeometry(1.8 * s, 10, 8), hedge);
       top.position.set(x, 3.6 * s, z);
       G.add(top);
-    }
-    // casas vecinas: casi no se ven, una ventana prendida
-    for (const [x, z] of [
-      [-26, -2],
-      [27, 1],
-    ]) {
-      box(11, 3, 8, std({ color: 0x8a867e }), x, 1.5, z);
-      box(1.6, 1.1, 0.05, std({ color: 0x1a1008, emissive: 0xffb060, emissiveIntensity: 0.6 }), x + 2, 1.6, z + 4.03);
     }
     // buzón
     box(0.08, 1.0, 0.08, black, 4.6, 0.5, 21);
@@ -149,7 +133,7 @@ export class Home {
     // aplique al lado de la puerta
     const porchMat = std({ color: 0x221a10, emissive: 0xffd9a0, emissiveIntensity: 3.5 });
     box(0.16, 0.24, 0.1, porchMat, -2.45, 2.3, 0.05);
-    this.lamps.push({ pos: HOME.clone().add(new THREE.Vector3(-2.45, 2.25, 0.45)), on: true, flicker: false, mat: porchMat, power: 0.06, color: 0xffd2a0 });
+    this.lamps.push({ pos: HOME.clone().add(new THREE.Vector3(-2.45, 2.25, 0.45)), on: true, flicker: false, mat: porchMat, power: 0.14, color: 0xffd2a0 });
 
     // ---------- adentro ----------
     // escritorio contra la pared del fondo
@@ -208,7 +192,7 @@ export class Home {
     const floorLampMat = std({ color: 0x221a10, emissive: 0xffd090, emissiveIntensity: 3.5 });
     box(0.03, 1.6, 0.03, black, 4.3, 0.8, -1.2);
     box(0.32, 0.3, 0.32, floorLampMat, 4.3, 1.7, -1.2);
-    this.lamps.push({ pos: HOME.clone().add(new THREE.Vector3(4.0, 1.7, -1.6)), on: true, flicker: false, mat: floorLampMat, power: 0.03, color: 0xffc888 });
+    this.lamps.push({ pos: HOME.clone().add(new THREE.Vector3(4.0, 1.7, -1.6)), on: true, flicker: false, mat: floorLampMat, power: 0.06, color: 0xffc888 });
   }
 
   /** muestra la casa (al llegar) */

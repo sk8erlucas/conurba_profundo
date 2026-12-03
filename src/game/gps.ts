@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoadPath, DESTINATION } from './path';
+import { RoadPath } from './path';
 
 const W = 640;
 const H = 400;
@@ -91,6 +91,27 @@ export class GPS {
     this.pendingFollow = 2.4;
   }
 
+  /**
+   * otro recorrido (el del country): el GPS anda bien, sin recalcular de la nada.
+   * `clock` = hora que marca, en minutos desde la medianoche.
+   */
+  setPath(path: RoadPath, clock: number) {
+    this.path = path;
+    this.announced.clear();
+    this.lag = 1.5;
+    this.recalcBanner = 0;
+    this.recalcIn = Infinity;
+    this.pendingFollow = 0;
+    this.lastLine = '';
+    this.startClock = clock;
+    this.elapsed = 0;
+    this.enabled = true;
+    this.setMode('normal');
+  }
+
+  /** llegaste: el GPS lo dice una vez */
+  arrived = false;
+
   setMode(m: 'normal' | 'broken' | 'never') {
     this.mode = m;
     this.modeT = 0;
@@ -138,6 +159,10 @@ export class GPS {
           this.speak(`Continúe por ${c.street}.`);
         }
       });
+      if (!this.arrived && this.path.extra === 0 && s > this.path.length - 8) {
+        this.arrived = true;
+        this.speak('Llegó a su destino.', true);
+      }
     }
     this.recalcBanner = Math.max(0, this.recalcBanner - dt);
 
@@ -244,7 +269,10 @@ export class GPS {
       g.fillRect(0, 0, W, 86);
       g.fillStyle = '#fff';
       g.textAlign = 'left';
-      if (next && next.s - sg < 250) {
+      if (this.arrived) {
+        g.font = `600 34px ${FONT}`;
+        g.fillText('Llegó a su destino', 30, 56);
+      } else if (next && next.s - sg < 250) {
         const d = Math.max(0, Math.round((next.s - sg) / 10) * 10);
         this.arrow(48, 43, next.dir === 'derecha' ? 1 : -1);
         g.font = `700 40px ${FONT}`;
@@ -264,7 +292,7 @@ export class GPS {
     g.fillStyle = '#c9d1d9';
     g.textAlign = 'left';
     g.fillText(this.clock, 20, H - 20);
-    const remainKm = (Math.max(0, this.path.length - sg) + 11800) / 1000;
+    const remainKm = (Math.max(0, this.path.length - sg) + this.path.extra) / 1000;
     const mins = Math.ceil(remainKm * 2.1);
     if (this.mode === 'never') {
       const blink = Math.floor(performance.now() / 700) % 2 === 0;
@@ -287,7 +315,7 @@ export class GPS {
     g.fillStyle = '#6e7681';
     g.font = `400 18px ${FONT}`;
     g.textAlign = 'right';
-    g.fillText(`→ ${DESTINATION}`, W - 16, 110);
+    g.fillText(`→ ${this.path.destination}`, W - 16, 110);
     if (this.mode === 'never' && this.modeT < 1.2) this.noise(1 - this.modeT / 1.2);
 
     this.texture.needsUpdate = true;

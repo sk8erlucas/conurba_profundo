@@ -19,7 +19,8 @@ export class Rain {
   private mesh: THREE.LineSegments;
   private flashT = -1;
   private flashSeq: number[] = [];
-  private hemiBase: number;
+  /** luz ambiente sin relámpagos (en el country sube un poco) */
+  hemiBase: number;
 
   constructor(
     scene: THREE.Scene,

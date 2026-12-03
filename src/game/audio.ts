@@ -9,6 +9,8 @@ import * as THREE from 'three';
 export class AudioSys {
   ctx!: AudioContext;
   master!: GainNode;
+  /** el mundo de afuera (viento, faroles, fuegos): en el country se apaga todo */
+  private amb!: GainNode;
   private reverbIn!: GainNode;
   private white!: AudioBuffer;
   private brown!: AudioBuffer;
@@ -34,6 +36,8 @@ export class AudioSys {
     this.master.gain.value = 0.9;
     const comp = this.ctx.createDynamicsCompressor();
     this.master.connect(comp).connect(this.ctx.destination);
+    this.amb = this.ctx.createGain();
+    this.amb.connect(this.master);
 
     // reverb con respuesta al impulso generada (calle abierta, eco largo)
     const conv = this.ctx.createConvolver();
@@ -176,7 +180,7 @@ export class AudioSys {
     filter.frequency.value = 350;
     const gain = this.ctx.createGain();
     gain.gain.value = 0.05;
-    s.connect(filter).connect(gain).connect(this.master);
+    s.connect(filter).connect(gain).connect(this.amb);
     s.start();
     this.wind = { filter, gain };
   }
@@ -200,7 +204,7 @@ export class AudioSys {
     }
     const p = this.panner(pos, 1.5);
     p.panningModel = 'equalpower';
-    g.connect(p).connect(this.master);
+    g.connect(p).connect(this.amb);
   }
 
   /** fuego en la calle: rugido grave + chasquidos de madera y goma, en 3D */
@@ -231,7 +235,7 @@ export class AudioSys {
     p.panningModel = 'equalpower';
     roar.connect(lp).connect(g).connect(p);
     crackle.connect(hp).connect(cg).connect(p);
-    p.connect(this.master);
+    p.connect(this.amb);
     roar.start(c.currentTime, Math.random() * 4);
     crackle.start(c.currentTime, Math.random() * 4);
   }
@@ -654,6 +658,60 @@ export class AudioSys {
       o.start(t);
       o.stop(t + 0.1);
     }
+  }
+
+  /** 0 = silencio total afuera (en el country), 1 = normal */
+  setAmbience(k: number, secs = 2) {
+    if (!this.started) return;
+    this.amb.gain.setTargetAtTime(Math.max(0.0001, k), this.ctx.currentTime, secs / 3);
+  }
+
+  /** barrera de la garita bajando sola: motorcito y un golpe metálico seco al tocar el apoyo */
+  barrier(pos: THREE.Vector3, dur = 2.4) {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const dest = this.out(pos, 4);
+    // zumbido del motor
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.linearRampToValueAtTime(58, t + dur);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12, t + 0.15);
+    g.gain.setValueAtTime(0.12, t + dur - 0.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp).connect(g).connect(dest);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+    // el golpe contra el apoyo: metal que vibra
+    const t1 = t + dur;
+    for (const [f, a] of [
+      [523, 0.35],
+      [1180, 0.18],
+      [2210, 0.08],
+    ]) {
+      const m = c.createOscillator();
+      m.frequency.value = f;
+      const mg = c.createGain();
+      this.env(mg, t1, a, 0.002, 0.9);
+      m.connect(mg).connect(dest);
+      m.start(t1);
+      m.stop(t1 + 1);
+    }
+    const n = this.src(this.white);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1800;
+    const ng = c.createGain();
+    this.env(ng, t1, 0.5, 0.001, 0.07);
+    n.connect(bp).connect(ng).connect(dest);
+    n.start(t1);
+    n.stop(t1 + 0.1);
+    if (dest !== this.master) dest.connect(this.reverbIn);
   }
 
   /** golpes desde adentro del baúl */

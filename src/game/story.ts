@@ -44,6 +44,8 @@ type State =
   | 'outside'
   // escena 3: cambiar la rueda
   | 'tire'
+  // escena 8: el country (se maneja hasta casa)
+  | 'country'
   // final: llegar a casa
   | 'transit'
   | 'arrived'
@@ -122,6 +124,9 @@ export class Story {
   private lockTries = 0;
   private busy = false;
   private tmpV = new THREE.Vector3();
+  /** escena 8: el country */
+  private cDone = new Set<string>();
+  private cMoved = false;
   /** final */
   private homeT = 0;
   private homeHints = 0;
@@ -246,7 +251,9 @@ export class Story {
     // perros a lo lejos, siempre
     this.nextBark -= dt;
     // (afuera, varado: silencio total, los perros se callan)
-    if (this.nextBark <= 0 && audio.started && this.state !== 'stranded' && this.state !== 'outside') {
+    // (en el country tampoco: ahí no se escucha nada)
+    const quiet = ['stranded', 'outside', 'transit', 'country', 'arrived', 'home_out', 'home_in', 'desk', 'final'].includes(this.state);
+    if (this.nextBark <= 0 && audio.started && !quiet) {
       this.nextBark = 7 + Math.random() * 14;
       const a = Math.random() * Math.PI * 2;
       const d = 35 + Math.random() * 90;
@@ -325,6 +332,7 @@ export class Story {
     if (this.state === 'outside') this.updateOutside();
     // la radio, sola, mientras estás afuera
     if ((this.state === 'outside' || this.state === 'tire') && audio.radioOn && Math.random() < dt * 0.25) audio.radioGlitch(0.3);
+    if (this.state === 'country') this.updateCountry(dt);
     if (this.state === 'arrived') {
       this.homeT += dt;
       if (this.homeT > 12 + this.homeHints * 12 && this.homeHints < 2) {
@@ -980,32 +988,105 @@ export class Story {
     audio.knock(trunk(), 4);
     car.shake = 0.8;
     await this.wait(2.5);
-    this.toHome('Los golpes siguieron un rato largo. Después, nada.');
+    this.toCountry('Los golpes siguieron un rato largo. Después, nada.');
   }
 
-  // ------------------------------------------------------------ final: la casa
-  /** fundido, cartel de tiempo y llegada al country */
-  private async toHome(text = 'Cuarenta minutos después…') {
+  // ------------------------------------------------------------ escena 8: el country
+  /** fundido, cartel y el auto afuera del country, mirando el portón iluminado */
+  private async toCountry(text: string) {
     this.state = 'transit';
     const { g } = this;
     g.fadeTo(1, 0.6);
     await this.wait(2.2);
     card.value = text;
     await this.wait(4.4);
-    card.value = '00:47 · Country Los Alerces';
-    g.arriveHome();
-    g.rain.target = 0.3;
+    card.value = '00:44 · Country Los Alerces';
+    g.arriveCountry();
+    // dejó de llover
+    g.rain.target = g.rain.intensity = 0;
     await this.wait(3.6);
     card.value = null;
     await this.wait(0.6);
     g.fadeTo(0, 0.4);
-    await this.wait(2.2);
+    this.enterCountry();
+    await this.wait(1.2);
+    g.gps.speak('Siga por Acceso Los Alerces.', true);
+    await this.wait(2.4);
+    await this.line('diego_country', 0.4);
+  }
+
+  private enterCountry() {
+    this.state = 'country';
+    this.homeT = 0;
+    this.homeHints = 0;
+    this.cDone.clear();
+    this.cMoved = false;
+  }
+
+  /** una sola vez por clave */
+  private once(key: string) {
+    if (this.cDone.has(key)) return false;
+    this.cDone.add(key);
+    return true;
+  }
+
+  /** manejando adentro del country: la garita vacía, la barrera, los lomos de burro, y casa */
+  private updateCountry(dt: number) {
+    const { car, country, audio } = this.g;
+    const { path } = country;
+    const s = car.s;
+    // si no arranca, una ayuda
+    this.homeT += dt;
+    if (s > 5) this.cMoved = true;
+    if (!this.cMoved && this.homeT > 9 + this.homeHints * 10 && this.homeHints < 2) {
+      this.homeHints++;
+      say('Apretá W para avanzar', 3500);
+    }
+    // lomos de burro: primero las ruedas de adelante, después las de atrás
+    country.bumps.forEach((b, i) => {
+      for (const [k, off] of [
+        ['f', -1.3],
+        ['r', 1.5],
+      ] as const) {
+        if (s > b + off && this.once(`bump${i}${k}`)) {
+          car.shake = Math.min(1, 0.35 + Math.abs(car.speed) * 0.08);
+          audio.thump();
+        }
+      }
+    });
+    // la garita: luz prendida, la silla girando, nadie
+    if (s > country.gateS - 16 && this.once('garita')) this.line('diego_garita', 0.2);
+    // ya adentro, la barrera baja sola atrás tuyo
+    if (s > country.gateS + 22 && this.once('barrera')) {
+      country.lowerBarrier();
+      audio.barrier(country.barrierPos, 2.25);
+      this.wait(3).then(() => this.line('diego_barrera', 0.2));
+    }
+    // en la calle de casa
+    if (s > path.corners[0].s + 16 && this.once('nadie')) this.line('diego_nadie', 0.2);
+    // frena solo en la entrada de casa
+    const left = path.length - 2 - s;
+    car.maxSpeed = left < 9 ? Math.max(0.5, left * 0.75 + 0.4) : 6;
+    if (left < 0.05 && this.once('parked')) this.parkHome();
+  }
+
+  /** estacionado en la entrada de casa: apaga las luces y respira */
+  private async parkHome() {
+    const { car, audio, home } = this.g;
+    this.lockDrive = true;
+    car.speed = 0;
+    car.parked = home.park;
+    await this.wait(0.9);
+    audio.click();
+    if (car.headlightsOn) car.toggleHeadlights();
+    await this.wait(0.8);
     await this.line('diego_llegue', 0.5);
     this.state = 'arrived';
     this.homeT = 0;
     this.homeHints = 0;
   }
 
+  // ------------------------------------------------------------ final: la casa
   /** se baja del auto en casa: apaga el motor y las luces */
   private async getOutHome() {
     this.state = 'home_out';
@@ -1206,12 +1287,23 @@ export class Story {
     })();
   }
 
+  /** afuera del country, recién llegado (&country) */
+  debugCountry() {
+    this.skipToDrive();
+    this.hitch.standing.visible = false;
+    this.dialogueDone = true;
+    this.vanished = true;
+    this.g.arriveCountry();
+    this.g.rain.target = this.g.rain.intensity = 0;
+    this.enterCountry();
+  }
+
   /** recién llegado a casa, sentado en el auto */
   debugHome() {
     this.skipToDrive();
     this.hitch.standing.visible = false;
     this.g.arriveHome();
-    this.g.rain.target = this.g.rain.intensity = 0.3;
+    this.g.rain.target = this.g.rain.intensity = 0;
     this.state = 'arrived';
   }
 
