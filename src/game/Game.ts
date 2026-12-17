@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Input } from './input';
 import { COUNTRY_JOIN_OVERLAP, RoadPath } from './path';
 import { World } from './world';
-import { Car } from './car';
+import { Car, WINDOW_LABELS } from './car';
 import { Phone } from './phone';
 import { GPS } from './gps';
 import { AudioSys } from './audio';
@@ -104,7 +104,7 @@ export class Game {
     this.renderer.shadowMap.autoUpdate = false;
     container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.01, 450);
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 450);
     this.scene.background = new THREE.Color(0x020203);
     this.scene.fog = new THREE.FogExp2(0x0b0705, 0.032);
     const hemi = new THREE.HemisphereLight(0x1c2236, 0x0a0806, 0.35);
@@ -222,14 +222,14 @@ export class Game {
         this.story.getOut();
       },
     });
-    this.interactables.push({
-      object: car.windowSwitch,
-      hint: () => this.mode === 'car' ? (car.windowDown ? 'Subir ventanilla' : 'Bajar ventanilla') : null,
+    car.windowSwitches.forEach((control, i) => this.interactables.push({
+      object: control,
+      hint: () => this.mode === 'car' ? `${car.windowsDown[i] ? 'Subir' : 'Bajar'} ventanilla ${WINDOW_LABELS[i]}` : null,
       click: () => {
-        car.windowDown = !car.windowDown;
-        audio.windowMotor(car.windowSwitch.getWorldPosition(new THREE.Vector3()), car.windowDown);
+        car.windowsDown[i] = !car.windowsDown[i];
+        audio.windowMotor(control.getWorldPosition(new THREE.Vector3()), car.windowsDown[i]);
       },
-    });
+    }));
     for (const [zone, object] of [
       ['trunk', this.kit.trunkZone],
       ['tire', this.kit.tireZone],

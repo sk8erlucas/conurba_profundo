@@ -32,7 +32,7 @@ function controlIcon(symbol: string) {
   ctx.stroke();
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+  return new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.72, depthWrite: false });
 }
 
 /**
@@ -40,6 +40,9 @@ function controlIcon(symbol: string) {
  * El origen del grupo está en el piso, debajo de la cabeza del conductor.
  * El auto es de volante a la izquierda; el centro del auto queda a +0.4 m en X.
  */
+export const WINDOW_LABELS = ['delantera izquierda', 'delantera derecha', 'trasera izquierda', 'trasera derecha'] as const;
+type WindowPane = { mesh: THREE.Object3D; top: number };
+
 export class Car {
   group = new THREE.Group();
   head = new THREE.Object3D();
@@ -91,11 +94,13 @@ export class Car {
   trunkTarget = 0;
   private trunkPivot = new THREE.Group();
   private trunkAngle = 0;
-  readonly windowSwitch: THREE.Mesh;
-  windowDown = false;
-  windowOpen = 0;
-  private windowGlass: THREE.Object3D;
-  private windowTop = 0;
+  readonly windowSwitches: THREE.Mesh[] = [];
+  readonly windowsDown = [false, false, false, false];
+  private readonly windowsOpen = [0, 0, 0, 0];
+  private readonly windowPanes: WindowPane[] = [];
+  get windowOpen() {
+    return Math.max(...this.windowsOpen);
+  }
 
   private wheel = new THREE.Group();
   private needle: THREE.Mesh;
@@ -271,7 +276,7 @@ export class Car {
       knob.add(bezel);
       const marker = new THREE.Mesh(new THREE.PlaneGeometry(radius * 1.24, radius * 1.24), controlIcon(symbol));
       marker.rotation.x = -Math.PI / 2;
-      marker.position.y = 0.0074;
+      marker.position.y = 0.0085;
       knob.add(marker);
       const groove = new THREE.BoxGeometry(radius * 0.12, 0.009, 0.002);
       for (let i = 0; i < 16; i++) {
@@ -346,23 +351,39 @@ export class Car {
     const grille = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.02, 20), plastic);
     grille.rotation.z = Math.PI / 2;
     grille.position.set(0.015, 0.46, 0.39);
-    this.windowSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.023, 0.105), plastic);
-    this.windowSwitch.position.set(0.094, 0.851, 0.99);
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.063, 0.007, 0.083), plastic2);
-    edge.position.y = 0.008;
-    this.windowSwitch.add(edge);
-    const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.038, 0.038), controlIcon('window'));
-    mark.rotation.x = -Math.PI / 2;
-    mark.position.y = 0.012;
-    this.windowSwitch.add(mark);
-    this.doorPivot.add(trim, grille, this.windowSwitch);
-    this.windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.99, 0.42), new THREE.MeshBasicMaterial({
+    const switchGeo = new THREE.BoxGeometry(0.028, 0.010, 0.035);
+    const iconGeo = new THREE.PlaneGeometry(0.018, 0.018);
+    const icon = controlIcon('window');
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.089, 0.008, 0.104), plastic);
+    bezel.position.set(0.085, 0.848, 0.99);
+    this.doorPivot.add(trim, grille, bezel);
+    const glassMat = new THREE.MeshBasicMaterial({
       color: 0x344452, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide,
-    }));
-    this.windowGlass.rotation.y = Math.PI / 2;
-    this.windowGlass.position.set(-0.035, 1.23, 0.76);
-    this.doorPivot.add(this.windowGlass);
-    this.windowTop = this.windowGlass.position.y;
+    });
+    for (let i = 0; i < WINDOW_LABELS.length; i++) {
+      const key = new THREE.Mesh(switchGeo, plastic2);
+      key.position.set(0.085 + (i % 2 ? 0.019 : -0.019), 0.855, i < 2 ? 0.967 : 1.013);
+      const glyph = new THREE.Mesh(iconGeo, icon);
+      glyph.rotation.x = -Math.PI / 2;
+      glyph.position.y = 0.006;
+      key.add(glyph);
+      this.doorPivot.add(key);
+      this.windowSwitches.push(key);
+
+      // Paños simples mientras carga el modelo.
+      const front = i < 2;
+      const left = i % 2 === 0;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(front ? 0.99 : 0.88, 0.42), glassMat);
+      pane.rotation.y = Math.PI / 2;
+      if (i === 0) {
+        pane.position.set(-0.035, 1.23, 0.76);
+        this.doorPivot.add(pane);
+      } else {
+        pane.position.set(left ? -0.465 : 1.26, 1.23, front ? -0.41 : 0.83);
+        this.group.add(pane);
+      }
+      this.windowPanes.push({ mesh: pane, top: pane.position.y });
+    }
 
     this.trunkPivot.position.set(0.4, 0.98, 1.77);
     this.group.add(this.trunkPivot);
@@ -436,11 +457,11 @@ export class Car {
     for (const o of door) {
       this.doorPivot.attach(o);
       if (o.name.includes('_glass_')) {
-        this.windowGlass.removeFromParent();
-        this.windowGlass = o;
-        this.windowTop = o.position.y;
+        this.setWindowPane(0, o);
       }
     }
+    const glazing = model.getObjectByName('door_rf_ok_glass_0');
+    if (glazing instanceof THREE.Mesh) this.splitSideGlass(glazing);
     this.addModelTrunk(model);
     for (const o of this.shell) o.visible = false;
     this.wheel.visible = false;
@@ -471,6 +492,47 @@ export class Car {
     this.screenGlow.intensity = 0.1;
     this.dashLight.position.set(0.0, 1.08, -0.55);
     this.modelLoaded = true;
+  }
+
+  private setWindowPane(i: number, mesh: THREE.Object3D) {
+    this.windowPanes[i].mesh.removeFromParent();
+    this.windowPanes[i] = { mesh, top: mesh.position.y };
+  }
+
+  /** El GLB agrupa tres ventanillas laterales con los parabrisas, ópticas y espejos. */
+  private splitSideGlass(glazing: THREE.Mesh) {
+    const geometry = glazing.geometry;
+    const source = geometry.index;
+    const positions = geometry.getAttribute('position');
+    const local = this.group.matrixWorld.clone().invert().multiply(glazing.matrixWorld);
+    const point = new THREE.Vector3();
+    const indices: number[][] = [[], [], [], []];
+    const classify = (j: number) => {
+      point.fromBufferAttribute(positions, j).applyMatrix4(local);
+      if (point.y < 1.08 || point.y > 1.59) return 0;
+      const right = point.x > 1.05 && point.x < 1.24;
+      const left = point.x > -0.45 && point.x < -0.25;
+      if (right && point.z > -0.86 && point.z < 0.24) return 1;
+      if (point.z > 0.31 && point.z < 1.48) return left ? 2 : right ? 3 : 0;
+      return 0;
+    };
+    for (let i = 0; i < (source?.count ?? positions.count); i += 3) {
+      const a = source ? source.getX(i) : i;
+      const b = source ? source.getX(i + 1) : i + 1;
+      const c = source ? source.getX(i + 2) : i + 2;
+      const pane = classify(a);
+      indices[pane && pane === classify(b) && pane === classify(c) ? pane : 0].push(a, b, c);
+    }
+    for (let i = 1; i < indices.length; i++) {
+      if (!indices[i].length) continue;
+      const pane = glazing.clone(false);
+      pane.name = `side_window_${i}`;
+      pane.geometry = geometry.clone().setIndex(indices[i]);
+      glazing.parent!.add(pane);
+      this.group.attach(pane);
+      this.setWindowPane(i, pane);
+    }
+    glazing.geometry = geometry.clone().setIndex(indices[0]);
   }
 
   private damage = { value: 0 };
@@ -694,9 +756,13 @@ export class Car {
     this.group.rotation.set(-this.lurchX * 0.05 + tilt * 0.012 + rock * 0.3, this.yaw, bump * 0.8 - tilt * 0.055 + this.lift * 0.25 + rock);
     this.damage.value = this.parked ? 0 : this.flat;
     this.group.position.y -= 0.055 * tilt;
-    this.windowOpen = THREE.MathUtils.damp(this.windowOpen, Number(this.windowDown), 3.5, dt);
-    this.windowGlass.position.y = this.windowTop - 0.43 * this.windowOpen;
-    this.windowGlass.visible = this.windowOpen < 0.96;
+    this.windowPanes.forEach(({ mesh, top }, i) => {
+      const open = THREE.MathUtils.damp(this.windowsOpen[i], Number(this.windowsDown[i]), 3.5, dt);
+      this.windowsOpen[i] = open;
+      mesh.position.y = top - 0.46 * open;
+      mesh.visible = open < 0.96;
+      this.windowSwitches[i].rotation.x = (this.windowsDown[i] ? 1 : -1) * 0.08;
+    });
     this.doorOpen += (this.doorTarget - this.doorOpen) * Math.min(1, dt * 5);
     this.doorPivot.rotation.y = -1.1 * this.doorOpen;
     this.head.position.y = (this.modelLoaded ? 1.22 : 1.18) + bump + idle;
