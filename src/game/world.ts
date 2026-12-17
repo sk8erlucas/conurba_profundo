@@ -73,7 +73,7 @@ const FIRES: [number, number, number, number][] = [
   // a lo lejos, en un baldío
   [262, 1, 11, 1.3],
   // detrás del auto varado (escena 3): la figura aparece contra el fuego
-  [-58, 1, 4.9, 1.1],
+  [-34, 1, 4.9, 1.1],
 ];
 /** el patio del ñandú: [metros sobre el camino, lado] */
 const NANDU_AT: [number, number] = [236, 1];
@@ -196,7 +196,7 @@ export class World {
     const groundMat = photoMat('grass', 300, 300, { color: 0x707066 });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), groundMat);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(50, -0.02, -150);
+    ground.position.set(50, -0.02, -270);
     ground.receiveShadow = true;
     scene.add(ground);
 
@@ -431,7 +431,7 @@ export class World {
 
     // ---------- fuegos en la calle ----------
     FIRES.forEach(([s0, sd, off, size], i) => {
-      const s = s0 < 0 ? path.length + s0 : s0;
+      const s = s0 < 0 ? path.punctureS + s0 : s0;
       const pos = path.pointAt(s).addScaledVector(path.rightAt(s), sd * off).setY(0);
       const fire = new StreetFire(scene, pos, size, i + 1);
       this.fires.push(fire);

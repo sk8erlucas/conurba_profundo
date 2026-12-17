@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { COUNTRY_JOIN, COUNTRY_APPROACH } from './path';
 import { tiledBox } from './textures';
 import type { Collider } from './walk';
 import type { Lamp } from './world';
 import { Laptop } from './laptop';
 
 /** la casa de Diego, en el country: lejos del recorrido (la niebla esconde todo lo demás) */
-export const HOME = new THREE.Vector3(-260, 0, 140);
+export const HOME = new THREE.Vector3(COUNTRY_JOIN.x + 60, 0, COUNTRY_JOIN.z - COUNTRY_APPROACH);
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...o });
 

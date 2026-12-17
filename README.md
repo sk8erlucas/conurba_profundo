@@ -40,7 +40,13 @@ Abrí http://localhost:5173 y apretá **Arrancar**.
 
 <!-- coderabbit-ai-generated-section:v1:1cd65e97e59c04dfeb628eedfb6a489a3874a7de30d8c0902ccbdb5928f7128c -->
 
-Apretá **H** para recibir una pista para el momento actual.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:01f6a63665548d8101e1f545262c67873c9885970fa37a6634a3b6871bd6338b -->
+
+Apretá **H** para recibir una pista para el momento actual. Desde el asiento del conductor, mirá hacia el apoyabrazos izquierdo para **subir o bajar la ventanilla** con un clic.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

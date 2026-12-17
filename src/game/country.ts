@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Batcher, type Lamp } from './world';
-import { RoadPath } from './path';
+import { COUNTRY_APPROACH, RoadPath } from './path';
 import { HOME } from './home';
 import { photoMat, tiledBox } from './textures';
 import { mulberry32, range, pick } from './rng';
@@ -21,7 +21,7 @@ const GATE_Z = 100;
 /** calle de la casa (z), la misma de home.ts */
 const STREET_Z = 29.5;
 /** donde arranca el auto, afuera, sobre la tierra */
-const START_Z = 185;
+const START_Z = COUNTRY_APPROACH;
 const ROAD_HW = 3.6;
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o });
@@ -158,7 +158,7 @@ export class Country {
     // pasto cortado en todo el country (adentro del paredón)
     b.add(flat(260, 160, 3), lawn, I, [-40, 0, 20]);
     // afuera: sigue la tierra del conurbano
-    b.add(flat(7, 150, 2.6), dirt, I, [AX, 0.02, GATE_Z + 75]);
+    b.add(flat(7, START_Z - GATE_Z + 2, 2.6), dirt, I, [AX, 0.02, (START_Z + GATE_Z) / 2]);
     // asfalto nuevo: la avenida y la calle de casa
     const insideLen = GATE_Z + 1 - (STREET_Z + 3.5);
     b.add(flat(ROAD_HW * 2, insideLen, 3), asphalt, I, [AX, 0.02, STREET_Z + 3.5 + insideLen / 2]);

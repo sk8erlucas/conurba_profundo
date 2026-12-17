@@ -35,7 +35,7 @@ export class GPS {
   /** posición que "cree" el GPS (para debug) */
   gpsS = 0;
 
-  constructor(private path: RoadPath) {
+  constructor(private path: RoadPath, private onward = 0) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = W;
     this.canvas.height = H;
@@ -98,7 +98,9 @@ export class GPS {
    */
   setPath(path: RoadPath, clock: number) {
     this.path = path;
+    this.onward = 0;
     this.announced.clear();
+    this.arrived = false;
     this.lag = 1.5;
     this.recalcBanner = 0;
     this.recalcIn = Infinity;
@@ -160,7 +162,7 @@ export class GPS {
           this.speak(`Continúe por ${c.street}.`);
         }
       });
-      if (!this.arrived && this.path.extra === 0 && s > this.path.length - 8) {
+      if (!this.arrived && this.onward === 0 && this.path.extra === 0 && s > this.path.length - 8) {
         this.arrived = true;
         this.speak('Llegó a su destino.', true);
       }
@@ -293,7 +295,7 @@ export class GPS {
     g.fillStyle = '#c9d1d9';
     g.textAlign = 'left';
     g.fillText(this.clock, 20, H - 20);
-    const remainKm = (Math.max(0, this.path.length - sg) + this.path.extra) / 1000;
+    const remainKm = (Math.max(0, this.path.length - sg) + this.path.extra + this.onward) / 1000;
     const mins = Math.ceil(remainKm * 2.1);
     if (this.mode === 'never') {
       const blink = Math.floor(performance.now() / 700) % 2 === 0;

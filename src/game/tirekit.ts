@@ -13,6 +13,7 @@ export class TireKit {
   trunkZone: THREE.Mesh;
   tireZone: THREE.Mesh;
   doorZone: THREE.Mesh;
+  private cargo = new THREE.Group();
   private jack = new THREE.Group();
   private jackTop: THREE.Mesh;
   private wrench = new THREE.Group();
@@ -45,15 +46,65 @@ export class TireKit {
     this.spare.add(t, hub);
     this.spare.position.set(tire.x - 0.15, 0.1, tire.z + 1.35);
 
-    // el saco del tipo: tela negra doblada, arriba del auxilio
-    this.jacket = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.32), std({ color: 0x141416, roughness: 1 }));
-    this.jacket.position.set(0, 0.11, 0);
-    this.jacket.rotation.y = 0.4;
-    const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.28), std({ color: 0x08080a, roughness: 0.7 }));
-    lapel.position.set(0.12, 0.04, 0);
-    lapel.rotation.y = 0.25;
-    this.jacket.add(lapel);
-    this.spare.add(this.jacket);
+    // Interior alfombrado visible cuando sube la tapa.
+    const carpet = std({ color: 0x161519, roughness: 1 });
+    const cargoPart = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), carpet);
+      m.position.set(x, y, z);
+      this.cargo.add(m);
+    };
+    cargoPart(1.39, 0.04, 0.82, 0.4, 0.68, 2.18);
+    for (const x of [-0.29, 1.09]) cargoPart(0.04, 0.23, 0.82, x, 0.79, 2.18);
+    for (const z of [1.77, 2.58]) cargoPart(1.4, 0.20, 0.04, 0.4, 0.77, z);
+
+    // Saco extendido, con silueta, mangas, solapas, botones y bolsillo.
+
+    const cloth = std({ color: 0x252931, roughness: 1 });
+    const seam = std({ color: 0x14171d, roughness: 1 });
+    const cut = new THREE.Shape();
+    cut.moveTo(-0.17, -0.23);
+    cut.lineTo(-0.19, 0.12);
+    cut.lineTo(-0.145, 0.21);
+    cut.lineTo(-0.065, 0.24);
+    cut.lineTo(0, 0.20);
+    cut.lineTo(0.065, 0.24);
+    cut.lineTo(0.145, 0.21);
+    cut.lineTo(0.19, 0.12);
+    cut.lineTo(0.17, -0.23);
+    cut.closePath();
+    const jacketGeo = new THREE.ExtrudeGeometry(cut, { depth: 0.028, bevelThickness: 0.008, bevelSize: 0.01, bevelSegments: 2 });
+    jacketGeo.rotateX(-Math.PI / 2);
+    this.jacket = new THREE.Mesh(jacketGeo, cloth);
+    this.jacket.position.set(0.21, 0.705, 2.17);
+    this.jacket.rotation.y = 0.15;
+    for (const side of [-1, 1]) {
+      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.30, 3, 8), cloth);
+      sleeve.scale.set(1, 1, 0.42);
+      sleeve.rotation.set(Math.PI / 2, 0, 0);
+      sleeve.rotation.y = side * 0.21;
+      sleeve.position.set(side * 0.194, 0.02, 0.012);
+      this.jacket.add(sleeve);
+      const lapel = new THREE.Shape();
+      lapel.moveTo(side * 0.075, 0.21);
+      lapel.lineTo(side * 0.12, 0.12);
+      lapel.lineTo(side * 0.085, 0.10);
+      lapel.lineTo(0, -0.05);
+      lapel.closePath();
+      const geo = new THREE.ShapeGeometry(lapel);
+      geo.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, seam);
+      mesh.position.y = 0.043;
+      this.jacket.add(mesh);
+    }
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.008, 0.018), seam);
+    pocket.position.set(-0.114, 0.043, -0.05);
+    this.jacket.add(pocket);
+    for (const z of [0.065, 0.125, 0.185]) {
+      const button = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.007, 8), seam);
+      button.position.set(0.014, 0.046, z);
+      this.jacket.add(button);
+    }
+    this.cargo.add(this.jacket);
 
     // llave cruz
     for (const ry of [0, Math.PI / 2]) {
@@ -82,7 +133,8 @@ export class TireKit {
     this.jack.rotation.y = 1.2;
     this.setJack(0);
 
-    this.group.add(this.spare, this.wrench, this.jack);
+    this.group.add(this.cargo, this.spare, this.wrench, this.jack);
+    this.jack.visible = false;
     this.group.visible = false;
 
     // la luz del baúl abierto
@@ -93,12 +145,23 @@ export class TireKit {
 
   /** se abre el baúl: luz chiquita y las herramientas aparecen al lado de la rueda */
   openTrunk() {
-    this.trunkLight.intensity = 0.6;
+    this.trunkLight.intensity = 2.2;
     this.group.visible = true;
+    this.cargo.visible = true;
+    this.spare.position.set(0.79, 0.76, 2.16);
+    this.spare.scale.setScalar(0.76);
+    this.wrench.position.set(0.78, 0.88, 2.16);
+  }
+
+  takeTools(tire: THREE.Vector3) {
+    this.spare.scale.setScalar(1);
+    this.spare.position.set(tire.x + 0.55, 0.1, tire.z + 0.92);
+    this.wrench.position.set(tire.x + 0.45, 0.02, tire.z - 0.3);
   }
 
   /** el crique, debajo del auto, junto a la rueda (altura 0..1) */
   placeJack(tire: THREE.Vector3) {
+    this.jack.visible = true;
     this.jack.position.set(tire.x - 0.15, 0, tire.z - 0.42);
     this.jack.rotation.y = 0;
   }
@@ -117,10 +180,7 @@ export class TireKit {
 
   /** puesto el auxilio: desaparece de al lado (ahora está en el auto) */
   spareUsed() {
-    this.spare.remove(this.jacket);
     this.spare.visible = false;
-    this.group.add(this.jacket);
-    this.jacket.position.set(this.spare.position.x, 0.04, this.spare.position.z);
   }
 
   /** se guardó todo (o desapareció) */

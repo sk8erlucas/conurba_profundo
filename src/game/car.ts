@@ -60,6 +60,14 @@ export class Car {
   private screenGlowBase = 0.35;
   private dashLight!: THREE.PointLight;
   modelLoaded = false;
+  trunkTarget = 0;
+  private trunkPivot = new THREE.Group();
+  private trunkAngle = 0;
+  readonly windowSwitch: THREE.Mesh;
+  windowDown = false;
+  windowOpen = 0;
+  private windowGlass: THREE.Object3D;
+  private windowTop = 0;
 
   private wheel = new THREE.Group();
   private needle: THREE.Mesh;
@@ -290,6 +298,33 @@ export class Car {
     this.doorHandle.position.set(0.1, 0.93, 0.66);
     this.doorPivot.add(this.doorHandle);
 
+    // Apoyabrazos, mando del levantavidrios y rejilla en la puerta del conductor.
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.46), plastic2);
+    trim.position.set(0.11, 0.82, 0.72);
+    const grille = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.02, 20), plastic);
+    grille.rotation.z = Math.PI / 2;
+    grille.position.set(0.015, 0.46, 0.39);
+    this.windowSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.023, 0.105), plastic);
+    this.windowSwitch.position.set(0.14, 0.866, 0.63);
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.003, 0.032), new THREE.MeshBasicMaterial({ color: 0x70877e }));
+    mark.position.y = 0.012;
+    this.windowSwitch.add(mark);
+    this.doorPivot.add(trim, grille, this.windowSwitch);
+    this.windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.99, 0.42), new THREE.MeshBasicMaterial({
+      color: 0x344452, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    this.windowGlass.rotation.y = Math.PI / 2;
+    this.windowGlass.position.set(-0.035, 1.23, 0.76);
+    this.doorPivot.add(this.windowGlass);
+    this.windowTop = this.windowGlass.position.y;
+
+    this.trunkPivot.position.set(0.4, 0.98, 1.77);
+    this.group.add(this.trunkPivot);
+    const fallbackLid = new THREE.Mesh(new THREE.BoxGeometry(1.53, 0.045, 0.89), paint);
+    fallbackLid.position.set(0, 0, 0.445);
+    this.trunkPivot.add(fallbackLid);
+    this.trunkPivot.userData.fallback = fallbackLid;
+
     const keep = new Set<THREE.Object3D>([this.screen, this.headlightKnob, this.radioKnob, ...this.mirrorParts]);
     this.shell = this.group.children.filter((c) => (c as THREE.Mesh).isMesh && !keep.has(c));
     this.place(0);
@@ -353,7 +388,15 @@ export class Car {
     model.traverse((o) => {
       if (/door_lf/.test(o.name) && (o as THREE.Mesh).isMesh) door.push(o);
     });
-    for (const o of door) this.doorPivot.attach(o);
+    for (const o of door) {
+      this.doorPivot.attach(o);
+      if (o.name.includes('_glass_')) {
+        this.windowGlass.removeFromParent();
+        this.windowGlass = o;
+        this.windowTop = o.position.y;
+      }
+    }
+    this.addModelTrunk(model);
     for (const o of this.shell) o.visible = false;
     this.wheel.visible = false;
 
@@ -464,6 +507,48 @@ export class Car {
     this.flatTire.position.copy(this.flatTireLocal);
     this.flatTire.visible = false;
     this.group.add(this.flatTire);
+  }
+
+  /** La tapa viene soldada al mesh principal: cada copia dibuja su lado del corte. */
+  private addModelTrunk(model: THREE.Object3D) {
+    const carInverse = this.group.matrixWorld.clone().invert();
+    const body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+    model.traverse((o) => {
+      if (o instanceof THREE.Mesh && /^visut_primary|^bump_front_ok_bump_front_ok\.2/.test(o.name)
+          && o.material instanceof THREE.MeshStandardMaterial) body.push(o);
+    });
+    for (const mesh of body) {
+      const source = mesh.material;
+      const local = carInverse.clone().multiply(mesh.matrixWorld);
+      const make = (lid: boolean) => {
+        const mat = source.clone();
+        mat.onBeforeCompile = (shader, renderer) => {
+          source.onBeforeCompile(shader, renderer);
+          shader.uniforms.trunkLocal = { value: local };
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform mat4 trunkLocal; varying vec3 trunkPos;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\ntrunkPos = (trunkLocal * vec4(position, 1.0)).xyz;');
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 trunkPos;')
+            .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+              bool lid = trunkPos.z > 1.77 && trunkPos.y > 0.76 && trunkPos.y < 1.12
+                && abs(trunkPos.x - 0.4) < 0.72;
+              if (${lid ? '!lid' : 'lid'}) discard;`);
+        };
+        mat.customProgramCacheKey = () => `trunk-${source.customProgramCacheKey()}-${lid}`;
+        return mat;
+      };
+      const lid = mesh.clone(false);
+      lid.material = make(true);
+      this.trunkPivot.attach(lid);
+      mesh.material = make(false);
+    }
+    if (body.length) this.trunkPivot.userData.fallback.visible = false;
+  }
+
+  updateTrunk(dt: number) {
+    this.trunkAngle = THREE.MathUtils.damp(this.trunkAngle, this.trunkTarget, 5.5, dt);
+    this.trunkPivot.rotation.x = -1.27 * this.trunkAngle;
   }
 
   /** 0..1 según qué tan cerca hay un farol prendido */
@@ -605,6 +690,9 @@ export class Car {
     const tilt = this.flat * (1 - Math.min(1, this.lift / 0.08));
     this.group.rotation.set(-this.lurchX * 0.05 + tilt * 0.012 + rock * 0.3, this.yaw, bump * 0.8 - tilt * 0.03 + this.lift * 0.25 + rock);
     this.flatTire.visible = this.flat > 0.5 && !this.parked;
+    this.windowOpen = THREE.MathUtils.damp(this.windowOpen, Number(this.windowDown), 3.5, dt);
+    this.windowGlass.position.y = this.windowTop - 0.43 * this.windowOpen;
+    this.windowGlass.visible = this.windowOpen < 0.96;
     this.doorOpen += (this.doorTarget - this.doorOpen) * Math.min(1, dt * 5);
     this.doorPivot.rotation.y = -1.1 * this.doorOpen;
     this.head.position.y = (this.modelLoaded ? 1.22 : 1.18) + bump + idle;
