@@ -31,6 +31,7 @@ export class GPS {
   private modeT = 0;
   /** voz desactivada (por ejemplo cuando está roto) */
   muted = false;
+  volume = 0.9;
   /** posición que "cree" el GPS (para debug) */
   gpsS = 0;
 
@@ -72,7 +73,7 @@ export class GPS {
     if (this.voice) u.voice = this.voice;
     u.rate = 0.95;
     u.pitch = 0.85;
-    u.volume = 0.9;
+    u.volume = this.volume;
     speechSynthesis.speak(u);
   }
 

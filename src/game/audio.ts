@@ -19,6 +19,7 @@ export class AudioSys {
   private radio?: { gain: GainNode; timer: number; bus: GainNode };
   radioOn = false;
   started = false;
+  private volume = 0.9;
   /** afuera del auto el motor se escucha más bajo y opaco */
   outside = false;
   private v = new THREE.Vector3();
@@ -33,7 +34,7 @@ export class AudioSys {
     }
     this.ctx = new AudioContext();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.9;
+    this.master.gain.value = this.volume;
     const comp = this.ctx.createDynamicsCompressor();
     this.master.connect(comp).connect(this.ctx.destination);
     this.amb = this.ctx.createGain();
@@ -54,6 +55,11 @@ export class AudioSys {
     for (const p of firePositions) this.fire(p);
     this.started = true;
     this.loadSamples();
+  }
+
+  setVolume(value: number) {
+    this.volume = THREE.MathUtils.clamp(value, 0, 1);
+    if (this.started) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.03);
   }
 
   // ---------- grabaciones (public/audio, ver CREDITS.md) ----------

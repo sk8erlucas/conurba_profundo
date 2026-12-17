@@ -151,6 +151,38 @@ export class Story {
     return this.state !== 'transit' && this.state !== 'final';
   }
 
+  /** Una pista a pedido, adaptada al momento de la historia. */
+  getHelp() {
+    const { phone, home } = this.g;
+    switch (this.state) {
+      case 'intro':
+      case 'red': return 'Esperá el semáforo. Podés mirar alrededor con el mouse.';
+      case 'chat': return phone.isViewing('grupo')
+        ? 'Leé el chat y elegí una respuesta con el mouse o las teclas 1, 2 y 3.'
+        : phone.inHand ? 'Abrí el chat del grupo en el celular.' : 'Mirá a tu derecha, agarrá el celular y abrí el chat del grupo.';
+      case 'drive':
+        if (phone.inHand) return 'Guardá el celular con click derecho para manejar.';
+        return this.loops > 0 ? 'La calle se repite. Probá frenar junto al hombre de traje.' : 'Mantené W para avanzar; el auto dobla solo.';
+      case 'boarding': return 'Esperá a que el hombre se acerque al auto.';
+      case 'passenger': return 'Seguí manejando con W.';
+      case 'end':
+      case 'transit': return 'Esperá un momento.';
+      case 'stranded':
+      case 'arrived': return 'Mirá a tu izquierda y hacé click en la manija para bajar.';
+      case 'outside': return 'Rodeá el auto y mirá la rueda trasera derecha. F prende la linterna.';
+      case 'tire':
+        if (this.busy || this.tireStep === 'climax' || this.tireStep === 'done') return 'Esperá un momento.';
+        if (this.tireStep === 'trunk') return 'Andá a la parte de atrás y abrí el baúl.';
+        if (this.tireStep === 'locked') return 'Volvé a la puerta del conductor e intentá abrirla.';
+        return 'Mirá la rueda trasera derecha y mantené apretado el click para continuar.';
+      case 'country': return 'Seguí el camino hasta la entrada de casa con W.';
+      case 'home_out': return home.doorTarget ? 'Cruzá la puerta para entrar a casa.' : 'Acercate a la puerta de casa y hacé click para abrirla.';
+      case 'home_in': return 'Acercate al escritorio y hacé click para sentarte.';
+      case 'desk': return home.laptop.ageEnabled ? 'Mové el cursor hasta el ícono del Age y hacé click.' : 'Leé el chat mientras esperás a los pibes.';
+      case 'final': return 'Esperá un momento.';
+    }
+  }
+
   begin() {
     this.state = 'red';
     this.t = 0;
@@ -407,6 +439,7 @@ export class Story {
     await this.wait(1.2);
     const feed: [string, string, number][] = [
       ['Paul_ok', 'cuando llegue el profe, como siempre', 2.2],
+      ['Luchex', 'no leas manejando, te guardamos lugar', 2.4],
       ['santi_ago', 'che diego, tu ubicación te marca parado en el mismo lugar hace 20 minutos', 3.4],
       ['Gasoil', 'diego estás solo en el auto?', 2.2],
     ];
@@ -988,7 +1021,7 @@ export class Story {
     audio.knock(trunk(), 4);
     car.shake = 0.8;
     await this.wait(2.5);
-    this.toCountry('Los golpes siguieron un rato largo. Después, nada.');
+    this.toCountry('Diego siguió manejando. Los golpes cesaron antes de llegar.');
   }
 
   // ------------------------------------------------------------ escena 8: el country
@@ -1055,7 +1088,10 @@ export class Story {
       }
     });
     // la garita: luz prendida, la silla girando, nadie
-    if (s > country.gateS - 16 && this.once('garita')) this.line('diego_garita', 0.2);
+    if (s > country.gateS - 16 && this.once('garita')) {
+      this.line('diego_garita', 0.2);
+      this.notify('Gasoil', 'diego, ya estás en casa? aparecés conectado');
+    }
     // ya adentro, la barrera baja sola atrás tuyo
     if (s > country.gateS + 22 && this.once('barrera')) {
       country.lowerBarrier();
@@ -1157,6 +1193,8 @@ export class Story {
       ['Paul_ok', 'JAJAJAJA ya empezaron', 0.9],
       ['Luchex', 'teacher te vemos conectado. entrá que estos se matan', 1.6],
       ['Gasoil', 'llegaste bien diego?', 1.3],
+      ['Gasoil', 'recién vi que te conectaste dos veces', 1.5],
+      ['Luchex', 'será el celu. dale profe, falta uno', 1.4],
       ['Gripal', 'si no entra en un minuto armamos 2v2 y el profe que mire', 1.8],
       ['santi_ago', 'el profe siempre llega tarde y encima juega mal', 1.5],
       ['Paul_ok', 'JAJAJAJAJA', 0.6],
@@ -1168,8 +1206,8 @@ export class Story {
       lap.push(from, text);
       g.audio.pop();
       await this.wait(0.7);
-      // a mitad de la pelea ya se puede abrir el juego
-      if (text === 'llegaste bien diego?') lap.ageEnabled = true;
+      // Dejá que se lea el eco del viaje antes de abrir el juego.
+      if (text === 'será el celu. dale profe, falta uno') lap.ageEnabled = true;
     }
     await this.wait(2);
     if (this.state === 'desk') say('(Hacé click en el Age)', 4000);

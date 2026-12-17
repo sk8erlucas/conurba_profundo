@@ -32,6 +32,22 @@ Abrí http://localhost:5173 y apretá **Arrancar**.
 | **A pie** | **WASD** caminar · **Shift** correr · **F** linterna del celular · **C** sacar el celular para leerlo (y guardarlo) |
 | **Esc** | Pausa |
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4aa1acc5b7464eeeb5fb919b9fb30c55a17f2360f61098d08f05aa7041d974ce -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1cd65e97e59c04dfeb628eedfb6a489a3874a7de30d8c0902ccbdb5928f7128c -->
+
+Apretá **H** para recibir una pista para el momento actual.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+El volumen y el brillo se pueden ajustar en la pantalla inicial y durante la pausa.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 ## Stack
 
 - [three.js](https://threejs.org) (WebGL) con post-proceso propio (bloom, grano, viñeta, aberración)
@@ -88,8 +104,36 @@ tools/                scripts (voces, inspección de modelos)
 | `&home` · `&house` · `&desk` | Llegando a casa · adentro · en la notebook |
 | `&age` (`=loading`) | El menú del Age en la notebook |
 | `&rain=0.8` · `&exp=1.4` · `&pr=1` | Lluvia · exposición · resolución |
-| `&auto&speed=3` | El juego se juega solo (sin render) y escribe cada cambio de estado en la consola |
+| `&auto&speed=3` | Simula el semáforo y el viaje hasta la rueda sin render |
 | `&steps=8` | Simula varios pasos por cuadro (capturas en un navegador sin GPU) |
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:353cbc1a49fb91b28b8347ec1d96637b06ad9b63cace432556670608506271a0 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:d2bb6c54d18c3f202b909d0dc3ebacbf337de4e3affbc84c6e3ac1ad8538a3b9 -->
+
+Con `&country` se puede probar la entrada al country.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a98b62e28002c9b108b2e5e04a831ebd04b4030b8b5497fc1db782d7ae8c1451 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:eeff3d6692438260b7634b80a9a2931953263349494a1241f943e0040daf920f -->
+
+El modo `&auto` escribe los cambios de estado en la consola.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Ejemplo: http://localhost:5173/?debug&green&s=120
 

@@ -5,7 +5,7 @@ import './style.css';
 
 try {
   const game = new Game(document.getElementById('game')!);
-  render(<App onStart={() => game.start()} onResume={() => game.resume()} />, document.getElementById('ui')!);
+  render(<App onStart={() => game.start()} onResume={() => game.resume()} onVolume={(v) => game.setVolume(v)} onBrightness={(v) => game.setBrightness(v)} initialBrightness={game.renderer.toneMappingExposure} />, document.getElementById('ui')!);
 
   // acceso desde la consola para probar cosas
   (window as any).game = game;

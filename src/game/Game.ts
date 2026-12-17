@@ -13,7 +13,7 @@ import { Rain } from './rain';
 import { Home, HOME } from './home';
 import { Country } from './country';
 import { TireKit } from './tirekit';
-import { screen, hint, hintAction, fade, aiming } from '../ui/store';
+import { screen, hint, hintAction, fade, aiming, updateSubtitle, showHelp } from '../ui/store';
 
 export interface Interactable {
   object: THREE.Object3D;
@@ -269,13 +269,20 @@ export class Game {
     this.input.lock();
   }
 
+  setVolume(value: number) {
+    this.audio.setVolume(value);
+    this.gps.volume = THREE.MathUtils.clamp(value, 0, 1);
+    // La voz del navegador no pasa por Web Audio; la próxima indicación usa el volumen nuevo.
+    window.speechSynthesis?.cancel();
+  }
+
+  setBrightness(value: number) {
+    this.renderer.toneMappingExposure = THREE.MathUtils.clamp(value, 0.7, 1.7);
+  }
+
   end() {
-    this.fadeTarget = 1;
-    this.fadeSpeed = 0.35;
-    setTimeout(() => {
-      screen.value = 'end';
-      this.input.unlock();
-    }, 3000);
+    screen.value = 'end';
+    this.input.unlock();
   }
 
   /** fundido a negro (1) o de vuelta a la imagen (0) */
@@ -560,6 +567,7 @@ export class Game {
     // en pausa no hace falta dibujar a 60 cuadros por segundo
     if (this.paused && this.frame % 6 !== 0) return;
     if (!this.paused) this.adaptResolution(raw);
+    if (!this.paused) updateSubtitle(dt);
     if (this.started && !this.paused) for (let i = 0; i < STEPS; i++) this.update(dt);
     else if (!this.started) {
       // pantalla de título: la cámara mira despacito
@@ -622,6 +630,7 @@ export class Game {
     // (en el country hay faroles por todos lados: la luz que entra al auto, más suave)
     car.setStreetLight(Math.max(0, 1 - near / 13) * (1 - 0.75 * this.country.inside));
     story.update(dt);
+    if (input.pressed.has('KeyH')) showHelp(story.getHelp());
     if (this.home.group.visible) this.home.update(dt);
     this.updateCountry(dt);
     this.updateRain(dt);
@@ -656,9 +665,9 @@ export class Game {
     let text = '';
     let action: 'click' | 'hold' | null = null;
     let holding = false;
-    const hit = hits[0];
-    const it = hit?.object.userData.interactable as Interactable | undefined;
-    if (hit && it) {
+    for (const hit of hits) {
+      const it = hit.object.userData.interactable as Interactable | undefined;
+      if (!it) continue;
       const h = it.hint(hit);
       if (h) {
         text = h;
@@ -668,6 +677,7 @@ export class Game {
           it.hold(dt);
           holding = true;
         }
+        break;
       }
     }
     if (!holding) this.story.tireRelease();
@@ -743,6 +753,7 @@ export class Game {
     gps.update(dt, car.s, 0, car.yaw);
     world.update(dt, this.time, walker.body.position);
     story.update(dt);
+    if (input.pressed.has('KeyH')) showHelp(story.getHelp());
     if (home.group.visible) home.update(dt);
     this.updateCountry(dt);
     this.updateRain(dt);

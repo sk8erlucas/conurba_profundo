@@ -32,6 +32,11 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
   background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; overflow: hidden;
 }
 .progress > div { height: 100%; background: #f2ede2; }
+.help {
+  position: absolute; top: 24px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(90%, 600px);
+  padding: 10px 16px; border-left: 2px solid #c99467; background: rgba(0,0,0,0.78);
+  color: #f2ede2; font-size: 15px; line-height: 1.45; text-align: center;
+}
 .subtitle {
   position: absolute; left: 50%; bottom: 11%; transform: translateX(-50%); width: max-content; max-width: min(80%, 760px);
   padding: 5px 12px; border-radius: 4px; background: rgba(0,0,0,0.62);
@@ -67,6 +72,10 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 }
 .overlay button:hover { background: rgba(150, 66, 38, 0.5); border-color: #e8e0cc; }
 .overlay button:focus-visible { outline: 2px solid #f6efdf; outline-offset: 4px; }
+.settings { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; width: min(100%, 520px); }
+.settings label { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; flex: 1 1 190px; text-align: left; font-size: 13px; color: #e8e0cc; }
+.settings input { grid-column: 1 / -1; width: 100%; accent-color: #c99467; cursor: pointer; }
+.settings input:focus-visible { outline: 2px solid #f6efdf; outline-offset: 3px; }
 .unavailable h1 { max-width: 700px; font-family: inherit; font-size: clamp(28px, 5vw, 44px); line-height: 1.15; letter-spacing: 0; animation: none; }
 .unavailable p { max-width: 540px; line-height: 1.6; }
 .unavailable .eyebrow { color: #d6a07b; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; }
