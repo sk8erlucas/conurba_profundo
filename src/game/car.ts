@@ -540,6 +540,8 @@ export class Car {
       };
       const lid = mesh.clone(false);
       lid.material = make(true);
+      // Conserva las transformaciones del modelo y del auto al mover la copia a la bisagra.
+      mesh.parent!.add(lid);
       this.trunkPivot.attach(lid);
       mesh.material = make(false);
     }
