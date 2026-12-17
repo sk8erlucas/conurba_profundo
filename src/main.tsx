@@ -1,10 +1,15 @@
 import { render } from 'preact';
-import { App } from './ui/App';
-import { Game } from './game/Game';
+import { App, RendererUnavailable } from './ui/App';
+import { Game, RendererUnavailableError } from './game/Game';
 import './style.css';
 
-const game = new Game(document.getElementById('game')!);
-render(<App onStart={() => game.start()} onResume={() => game.resume()} />, document.getElementById('ui')!);
+try {
+  const game = new Game(document.getElementById('game')!);
+  render(<App onStart={() => game.start()} onResume={() => game.resume()} />, document.getElementById('ui')!);
 
-// acceso desde la consola para probar cosas
-(window as any).game = game;
+  // acceso desde la consola para probar cosas
+  (window as any).game = game;
+} catch (error) {
+  if (!(error instanceof RendererUnavailableError)) throw error;
+  render(<RendererUnavailable />, document.getElementById('ui')!);
+}

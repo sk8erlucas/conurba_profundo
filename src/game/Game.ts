@@ -42,6 +42,8 @@ const MIN_PR = 0.7;
 /** sensibilidad del dedo sobre la pantalla del celular */
 const FINGER = 1.5;
 
+export class RendererUnavailableError extends Error {}
+
 export class Game {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -86,7 +88,11 @@ export class Game {
 
   constructor(container: HTMLElement) {
     // sin antialias del canvas: el MSAA lo hace el post-proceso (ver post.ts)
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    try {
+      this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    } catch (error) {
+      throw new RendererUnavailableError('No se pudo iniciar WebGL', { cause: error });
+    }
     this.pixelRatio = this.maxPixelRatio = Math.min(devicePixelRatio, MAX_PR);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(innerWidth, innerHeight);

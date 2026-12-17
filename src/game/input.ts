@@ -13,7 +13,7 @@ export class Input {
 
   constructor(
     private el: HTMLElement,
-    onLockChange: (locked: boolean) => void,
+    private onLockChange: (locked: boolean) => void,
   ) {
     addEventListener('keydown', (e) => {
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
@@ -37,7 +37,9 @@ export class Input {
     document.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.held = false;
     });
-    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('contextmenu', (e) => {
+      if (this.locked) e.preventDefault();
+    });
     document.addEventListener(
       'wheel',
       (e) => {
@@ -47,16 +49,27 @@ export class Input {
     );
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.el;
+      if (!this.locked) {
+        this.keys.clear();
+        this.held = false;
+        this.endFrame();
+      }
       onLockChange(this.locked);
+    });
+    document.addEventListener('pointerlockerror', () => {
+      if (!this.locked) this.onLockChange(false);
     });
   }
 
   lock() {
+    const failed = () => {
+      if (document.pointerLockElement !== this.el) this.onLockChange(false);
+    };
     try {
       const p = this.el.requestPointerLock() as unknown as Promise<void> | undefined;
-      p?.catch?.(() => {});
+      p?.catch?.(failed);
     } catch {
-      /* el navegador no dejó: se reintenta con el próximo click */
+      failed();
     }
   }
 

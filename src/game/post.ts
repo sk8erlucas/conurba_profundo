@@ -10,8 +10,8 @@ const FilmShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     time: { value: 0 },
-    amount: { value: 0.07 },
-    vignette: { value: 0.85 },
+    amount: { value: 0.025 },
+    vignette: { value: 0.5 },
     boost: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
@@ -28,7 +28,7 @@ const FilmShader = {
       }
       vec2 d = uv - 0.5;
       float r2 = dot(d, d);
-      float ca = 0.0012 + boost * 0.012;
+      float ca = 0.0005 + boost * 0.012;
       vec3 col;
       col.r = texture2D(tDiffuse, uv + d * ca).r;
       col.g = texture2D(tDiffuse, uv).g;
@@ -51,8 +51,10 @@ export class Post {
     // MSAA en el render target: con post-proceso, el antialias del canvas no sirve
     const rt = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(renderer, rt);
+    // Un target propio se interpreta como tamaño lógico; corregirlo antes de agregar los pases.
+    this.composer.setSize(size.x, size.y);
     this.composer.addPass(new RenderPass(scene, camera));
-    this.composer.addPass(new UnrealBloomPass(size, 0.55, 0.5, 0.82));
+    this.composer.addPass(new UnrealBloomPass(size, 0.4, 0.5, 0.82));
     this.composer.addPass(new OutputPass());
     this.film = new ShaderPass(FilmShader);
     this.composer.addPass(this.film);

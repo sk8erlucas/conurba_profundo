@@ -31,6 +31,18 @@ interface Props {
   onResume: () => void;
 }
 
+export function RendererUnavailable() {
+  return (
+    <div class="overlay unavailable" role="alert">
+      <p class="eyebrow">CONURBA PROFUNDO</p>
+      <h1>No se pudo iniciar el juego</h1>
+      <p>Este navegador no pudo iniciar WebGL, necesario para mostrar el juego.</p>
+      <p>Probá activar la aceleración gráfica o abrirlo en otro navegador actualizado.</p>
+      <button onClick={() => location.reload()}>Reintentar</button>
+    </div>
+  );
+}
+
 export function App({ onStart, onResume }: Props) {
   const s = screen.value;
   return (
@@ -89,9 +101,9 @@ export function App({ onStart, onResume }: Props) {
       )}
 
       {s === 'paused' && (
-        <div class="overlay" onClick={onResume}>
+        <div class="overlay">
           <h2>Pausa</h2>
-          <p>Click para seguir</p>
+          <button onClick={onResume}>Seguir jugando</button>
         </div>
       )}
 
