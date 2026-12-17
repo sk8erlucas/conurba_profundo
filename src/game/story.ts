@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Game } from './Game';
-import { say, card, progress } from '../ui/store';
+import { say, progress } from '../ui/store';
 import { LINES, type LineId } from './lines';
+import { COUNTRY_JOIN_OVERLAP } from './path';
 import { Hitchhiker } from './hitchhiker';
 
 /** Esperas en tiempo de juego (se frenan con la pausa). */
@@ -47,7 +48,7 @@ type State =
   // escena 8: el country (se maneja hasta casa)
   | 'country'
   // final: llegar a casa
-  | 'transit'
+  | 'returning'
   | 'arrived'
   | 'home_out'
   | 'home_in'
@@ -55,7 +56,7 @@ type State =
   | 'final';
 
 /** los pasos de cambiar la rueda */
-type TireStep = 'trunk' | 'nuts' | 'jack' | 'swap' | 'climax' | 'locked' | 'done';
+type TireStep = 'trunk' | 'tools' | 'nuts' | 'jack' | 'swap' | 'climax' | 'locked' | 'done';
 
 /** dónde está el tipo haciendo dedo y el bucle (metros sobre el camino) */
 export const HITCH_S = 166;
@@ -148,7 +149,41 @@ export class Story {
 
   /** caminando: ¿se puede sacar o guardar el celular con C? */
   get phoneFree() {
-    return this.state !== 'transit' && this.state !== 'final';
+    return this.state !== 'final';
+  }
+
+  /** Una pista a pedido, adaptada al momento de la historia. */
+  getHelp() {
+    const { phone, home } = this.g;
+    const putDown = 'Guardá el celular con click derecho para manejar.';
+    switch (this.state) {
+      case 'intro':
+      case 'red': return 'Esperá el semáforo. Podés mirar alrededor con el mouse.';
+      case 'chat': return phone.isViewing('grupo')
+        ? 'Leé el chat y elegí una respuesta con el mouse o las teclas 1, 2 y 3.'
+        : phone.inHand ? 'Abrí el chat del grupo en el celular.' : 'Mirá a tu derecha, agarrá el celular y abrí el chat del grupo.';
+      case 'drive':
+        if (phone.inHand) return putDown;
+        return this.loops > 0 ? 'La calle se repite. Probá frenar junto al hombre de traje.' : 'Mantené W para avanzar; el auto dobla solo.';
+      case 'boarding': return 'Esperá a que el hombre se acerque al auto.';
+      case 'returning':
+      case 'passenger': return phone.inHand ? putDown : 'Seguí manejando con W.';
+      case 'end': return 'Esperá un momento.';
+      case 'stranded':
+      case 'arrived': return 'Mirá a tu izquierda y hacé click en la manija para bajar.';
+      case 'outside': return 'Rodeá el auto y mirá la rueda trasera derecha. F prende la linterna.';
+      case 'tire':
+        if (this.busy || this.tireStep === 'climax' || this.tireStep === 'done') return 'Esperá un momento.';
+        if (this.tireStep === 'trunk') return 'Andá a la parte de atrás y abrí el baúl.';
+        if (this.tireStep === 'tools') return 'Sacá el auxilio y la llave del baúl.';
+        if (this.tireStep === 'locked') return 'Volvé a la puerta del conductor e intentá abrirla.';
+        return 'Mirá la rueda trasera derecha y mantené apretado el click para continuar.';
+      case 'country': return phone.inHand ? putDown : 'Seguí el camino hasta la entrada de casa con W.';
+      case 'home_out': return home.doorTarget ? 'Cruzá la puerta para entrar a casa.' : 'Acercate a la puerta de casa y hacé click para abrirla.';
+      case 'home_in': return 'Acercate al escritorio y hacé click para sentarte.';
+      case 'desk': return home.laptop.ageEnabled ? 'Mové el cursor hasta el ícono del Age y hacé click.' : 'Leé el chat mientras esperás a los pibes.';
+      case 'final': return 'Esperá un momento.';
+    }
   }
 
   begin() {
@@ -252,7 +287,7 @@ export class Story {
     this.nextBark -= dt;
     // (afuera, varado: silencio total, los perros se callan)
     // (en el country tampoco: ahí no se escucha nada)
-    const quiet = ['stranded', 'outside', 'transit', 'country', 'arrived', 'home_out', 'home_in', 'desk', 'final'].includes(this.state);
+    const quiet = ['stranded', 'outside', 'tire', 'returning', 'country', 'arrived', 'home_out', 'home_in', 'desk', 'final'].includes(this.state);
     if (this.nextBark <= 0 && audio.started && !quiet) {
       this.nextBark = 7 + Math.random() * 14;
       const a = Math.random() * Math.PI * 2;
@@ -312,6 +347,10 @@ export class Story {
       if (this.loops >= 1 && Math.abs(car.speed) < 0.05 && car.s > HITCH_S - 16 && car.s < HITCH_S + 1.5) this.board();
     }
 
+    if (this.state === 'passenger' && car.s >= path.punctureS - 35) {
+      // Evita agotar el tramo mientras todavía habla el acompañante.
+      car.maxSpeed = Math.max(0.4, Math.min(6, (path.punctureS - car.s) * 0.25));
+    }
     if (this.state === 'passenger' && !this.vanished) {
       // si lo mirás mucho por el espejo…
       if (this.g.lookingAtMirror()) this.stareT += dt;
@@ -332,6 +371,12 @@ export class Story {
     if (this.state === 'outside') this.updateOutside();
     // la radio, sola, mientras estás afuera
     if ((this.state === 'outside' || this.state === 'tire') && audio.radioOn && Math.random() < dt * 0.25) audio.radioGlitch(0.3);
+    if (this.state === 'returning' && car.s >= path.length - COUNTRY_JOIN_OVERLAP) {
+      this.g.arriveCountry(true);
+      this.enterCountry();
+      this.g.gps.speak('Siga por Acceso Los Alerces.', true);
+      this.line('diego_country', 0.4);
+    }
     if (this.state === 'country') this.updateCountry(dt);
     if (this.state === 'arrived') {
       this.homeT += dt;
@@ -349,7 +394,7 @@ export class Story {
       }
     }
 
-    if ((this.state === 'passenger' || this.state === 'drive') && this.dialogueDone && car.s > path.length - 25) {
+    if ((this.state === 'passenger' || this.state === 'drive') && this.dialogueDone && car.s >= path.punctureS) {
       this.state = 'end';
       this.tireBang();
     }
@@ -407,6 +452,7 @@ export class Story {
     await this.wait(1.2);
     const feed: [string, string, number][] = [
       ['Paul_ok', 'cuando llegue el profe, como siempre', 2.2],
+      ['Luchex', 'no leas manejando, te guardamos lugar', 2.4],
       ['santi_ago', 'che diego, tu ubicación te marca parado en el mismo lugar hace 20 minutos', 3.4],
       ['Gasoil', 'diego estás solo en el auto?', 2.2],
     ];
@@ -702,6 +748,7 @@ export class Story {
     if (this.state !== 'tire' || this.busy) return null;
     const st = this.tireStep;
     if (zone === 'trunk' && st === 'trunk') return 'Abrir el baúl';
+    if (zone === 'trunk' && st === 'tools') return 'Sacar las herramientas';
     if (zone === 'tire' && st === 'nuts') return `Aflojar tuerca ${this.nuts + 1}/4 (mantené click)`;
     if (zone === 'tire' && st === 'jack') return 'Levantar con el crique (mantené click)';
     if (zone === 'tire' && st === 'swap') return 'Cambiar la rueda (mantené click)';
@@ -711,7 +758,14 @@ export class Story {
 
   tireClick(zone: 'trunk' | 'tire' | 'door') {
     if (!this.tireHint(zone)) return;
-    if (zone === 'trunk') this.openTrunk();
+    if (zone === 'trunk') {
+      if (this.tireStep === 'tools') {
+        const {car, kit, audio} = this.g;
+        audio.ratchet(kit.trunkZone.getWorldPosition(new THREE.Vector3()));
+        kit.takeTools(car.flatTireLocal);
+        this.tireStep = 'nuts';
+      } else this.openTrunk();
+    }
     if (zone === 'door') this.tryDoor();
   }
 
@@ -777,23 +831,26 @@ export class Story {
     const { audio, car, kit } = this.g;
     car.group.updateMatrixWorld(true);
     const trunk = car.group.localToWorld(new THREE.Vector3(0.4, 0.9, 2.5));
-    audio.door(false, trunk);
+    audio.latch(trunk);
     await this.wait(0.4);
+    car.trunkTarget = 1;
     kit.openTrunk();
-    audio.ratchet(trunk);
+    audio.door(false, trunk);
     await this.wait(0.9);
     this.busy = false;
-    this.tireStep = 'nuts';
+    this.tireStep = 'tools';
     this.nuts = 0;
     // entre las herramientas está el saco del tipo
     const jacket = kit.jacket.getWorldPosition(new THREE.Vector3());
-    const saw = await this.sched.until(() => this.g.lookingAt(jacket, 3.5, 0.93), 6);
+    const saw = await this.sched.until(() => this.tireStep !== 'tools' || this.g.lookingAt(jacket, 3.5, 0.93), 6);
+    if (this.tireStep !== 'tools') return;
     if (saw) {
       audio.lowSting();
       await this.wait(0.5);
     }
+    if (this.tireStep !== 'tools') return;
     await this.line('diego_saco', 0.6);
-    if (this.tireStep === 'nuts' && this.nuts === 0) say('(Aflojá las tuercas: mirá la rueda y mantené apretado el click)', 5000);
+    if (this.tireStep === 'tools') say('(Sacá las herramientas del baúl)', 4000);
   }
 
   /** se cortan todas las luces un instante; `then` pasa en la oscuridad */
@@ -938,6 +995,7 @@ export class Story {
     audio.door(true, car.doorPivot.getWorldPosition(new THREE.Vector3()).setY(0.9));
     await this.wait(1.6);
     kit.clear();
+    car.trunkTarget = 0;
     g.fadeTo(0, 0.7);
     await this.wait(1.2);
     this.tireStep = 'locked';
@@ -951,6 +1009,7 @@ export class Story {
     const { audio, car } = this.g;
     const door = car.doorPivot.getWorldPosition(new THREE.Vector3()).setY(0.9);
     this.lockTries++;
+    audio.latch(door, this.lockTries < 3);
     audio.locks(door, this.lockTries < 3 ? 5 : 2);
     await this.wait(1.2);
     if (this.lockTries === 1) await this.line('diego_trabas', 0.2);
@@ -978,7 +1037,7 @@ export class Story {
     g.fadeTo(0, 1);
     await this.wait(1.6);
     gps.setMode('normal');
-    gps.speak('Ruta recalculada. Llegada: veintitrés cincuenta y ocho.', true);
+    gps.speak('Ruta recalculada. Continúe hacia Los Alerces.', true);
     await this.wait(3);
     const trunk = () => car.group.localToWorld(new THREE.Vector3(0.4, 0.7, 2.4));
     audio.knock(trunk(), 3);
@@ -988,33 +1047,16 @@ export class Story {
     audio.knock(trunk(), 4);
     car.shake = 0.8;
     await this.wait(2.5);
-    this.toCountry('Los golpes siguieron un rato largo. Después, nada.');
+    this.state = 'returning';
+    this.lockDrive = false;
+    car.maxSpeed = 8;
+    g.country.show();
+    g.home.show();
+    g.rain.target = 0;
+    say('Seguí manejando hacia Los Alerces', 3500);
   }
 
   // ------------------------------------------------------------ escena 8: el country
-  /** fundido, cartel y el auto afuera del country, mirando el portón iluminado */
-  private async toCountry(text: string) {
-    this.state = 'transit';
-    const { g } = this;
-    g.fadeTo(1, 0.6);
-    await this.wait(2.2);
-    card.value = text;
-    await this.wait(4.4);
-    card.value = '00:44 · Country Los Alerces';
-    g.arriveCountry();
-    // dejó de llover
-    g.rain.target = g.rain.intensity = 0;
-    await this.wait(3.6);
-    card.value = null;
-    await this.wait(0.6);
-    g.fadeTo(0, 0.4);
-    this.enterCountry();
-    await this.wait(1.2);
-    g.gps.speak('Siga por Acceso Los Alerces.', true);
-    await this.wait(2.4);
-    await this.line('diego_country', 0.4);
-  }
-
   private enterCountry() {
     this.state = 'country';
     this.homeT = 0;
@@ -1055,7 +1097,10 @@ export class Story {
       }
     });
     // la garita: luz prendida, la silla girando, nadie
-    if (s > country.gateS - 16 && this.once('garita')) this.line('diego_garita', 0.2);
+    if (s > country.gateS - 16 && this.once('garita')) {
+      this.line('diego_garita', 0.2);
+      this.notify('Gasoil', 'diego, ya estás en casa? aparecés conectado');
+    }
     // ya adentro, la barrera baja sola atrás tuyo
     if (s > country.gateS + 22 && this.once('barrera')) {
       country.lowerBarrier();
@@ -1157,6 +1202,8 @@ export class Story {
       ['Paul_ok', 'JAJAJAJA ya empezaron', 0.9],
       ['Luchex', 'teacher te vemos conectado. entrá que estos se matan', 1.6],
       ['Gasoil', 'llegaste bien diego?', 1.3],
+      ['Gasoil', 'recién vi que te conectaste dos veces', 1.5],
+      ['Luchex', 'será el celu. dale profe, falta uno', 1.4],
       ['Gripal', 'si no entra en un minuto armamos 2v2 y el profe que mire', 1.8],
       ['santi_ago', 'el profe siempre llega tarde y encima juega mal', 1.5],
       ['Paul_ok', 'JAJAJAJAJA', 0.6],
@@ -1168,8 +1215,8 @@ export class Story {
       lap.push(from, text);
       g.audio.pop();
       await this.wait(0.7);
-      // a mitad de la pelea ya se puede abrir el juego
-      if (text === 'llegaste bien diego?') lap.ageEnabled = true;
+      // Dejá que se lea el eco del viaje antes de abrir el juego.
+      if (text === 'será el celu. dale profe, falta uno') lap.ageEnabled = true;
     }
     await this.wait(2);
     if (this.state === 'desk') say('(Hacé click en el Age)', 4000);
@@ -1240,7 +1287,7 @@ export class Story {
     this.hitch.standing.visible = false;
     this.dialogueDone = true;
     this.vanished = true;
-    this.g.car.s = this.g.path.length - 24;
+    this.g.car.s = this.g.path.punctureS;
     this.state = 'end';
     this.tireBang();
   }
@@ -1249,7 +1296,7 @@ export class Story {
   debugOut() {
     this.skipToDrive();
     this.hitch.standing.visible = false;
-    this.g.car.s = this.g.path.length - 24;
+    this.g.car.s = this.g.path.punctureS;
     this.g.car.flat = 1;
     this.lockDrive = true;
     this.state = 'stranded';
@@ -1266,7 +1313,11 @@ export class Story {
       const photo = step === 'photo';
       if (photo) step = 'swap';
       this.tireStep = step as TireStep;
-      if (step !== 'trunk') this.g.kit.openTrunk();
+      if (step !== 'trunk' && step !== 'locked') {
+        this.g.car.trunkTarget = 1;
+        this.g.kit.openTrunk();
+        if (step !== 'tools') this.g.kit.takeTools(this.g.car.flatTireLocal);
+      }
       if (step === 'jack' || step === 'swap') this.g.kit.placeJack(this.g.car.flatTireLocal);
       if (step === 'nuts') this.nuts = 0;
       if (step === 'locked') {

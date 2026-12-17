@@ -23,7 +23,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 @keyframes holdBlink { 50% { fill: #f2a24a; } }
 
 .hint {
-  position: absolute; left: calc(50% + 120px); top: 50%; transform: translateY(-50%); padding: 4px 12px; background: rgba(0,0,0,0.45); border-radius: 4px; white-space: nowrap;
+  position: absolute; left: calc(50% + 60px); top: 50%; transform: translateY(-50%); padding: 7px 12px; background: rgba(0,0,0,0.7); border: 1px solid rgba(232,224,204,0.15); border-radius: 4px; max-width: calc(50% - 72px);
   display: flex; align-items: center; gap: 9px;
   font-size: 15px; letter-spacing: 0.04em; color: #f2ede2; text-shadow: 0 0 6px #000, 0 0 2px #000;
 }
@@ -32,10 +32,16 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
   background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; overflow: hidden;
 }
 .progress > div { height: 100%; background: #f2ede2; }
+.help {
+  position: absolute; top: 24px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(90%, 600px);
+  padding: 10px 16px; border-left: 2px solid #c99467; background: rgba(0,0,0,0.78);
+  color: #f2ede2; font-size: 15px; line-height: 1.45; text-align: center;
+}
 .subtitle {
-  position: absolute; left: 50%; bottom: 11%; transform: translateX(-50%); max-width: 70%;
-  font-size: 22px; font-style: italic; text-align: center; color: #f2ede2;
-  text-shadow: 0 0 8px #000, 0 0 3px #000; animation: subIn 0.3s ease-out;
+  position: absolute; left: 50%; bottom: 11%; transform: translateX(-50%); width: max-content; max-width: min(80%, 760px);
+  padding: 5px 12px; border-radius: 4px; background: rgba(0,0,0,0.62);
+  font-size: clamp(16px, 2vw, 22px); line-height: 1.4; font-style: italic; text-align: center; color: #f2ede2;
+  text-shadow: 0 1px 3px #000; animation: subIn 0.3s ease-out;
 }
 .card {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
@@ -46,24 +52,50 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 
 .overlay {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; pointer-events: auto; background: radial-gradient(ellipse at center, rgba(0,0,0,0.35), rgba(0,0,0,0.9));
-  text-align: center; cursor: pointer;
+  gap: 14px; padding: 32px 24px; overflow-y: auto; pointer-events: auto; background: radial-gradient(ellipse at center, rgba(8,8,9,0.55), rgba(0,0,0,0.94));
+  text-align: center;
 }
 .overlay h1 {
-  margin: 0; font-family: Impact, 'Arial Black', sans-serif; font-size: clamp(48px, 9vw, 120px); line-height: 0.9;
-  letter-spacing: 0.08em; color: #e8e0cc; text-shadow: 0 0 18px rgba(255, 60, 20, 0.35), 3px 0 rgba(255, 0, 40, 0.25), -3px 0 rgba(0, 200, 255, 0.15);
+  margin: 0; font-family: Impact, 'Arial Black', sans-serif; font-size: clamp(42px, 9vw, 120px); line-height: 0.9;
+  letter-spacing: 0.06em; color: #e8e0cc; text-shadow: 0 3px 24px rgba(0,0,0,0.9), 0 0 22px rgba(255, 90, 40, 0.18);
   animation: flicker 6s infinite;
 }
 .overlay h2 { margin: 0; font-size: 42px; font-weight: 300; letter-spacing: 0.1em; }
 .overlay p { margin: 0; opacity: 0.85; }
 .overlay .tag { font-style: italic; opacity: 0.7; }
-.overlay .warn { font-size: 14px; opacity: 0.6; line-height: 1.6; }
-.overlay .controls { font-size: 13px; opacity: 0.5; }
+.overlay .warn { font-size: 14px; opacity: 0.8; line-height: 1.6; }
+.overlay .controls { max-width: 850px; font-size: 13px; line-height: 1.8; opacity: 0.75; }
 .overlay button {
-  margin: 18px 0; padding: 12px 42px; font-size: 18px; letter-spacing: 0.2em; text-transform: uppercase;
-  color: #e8e0cc; background: transparent; border: 1px solid rgba(232, 224, 204, 0.5); cursor: pointer;
+  margin: 14px 0; padding: 14px 42px; font-size: 16px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
+  color: #f6efdf; background: rgba(98, 45, 28, 0.32); border: 1px solid rgba(232, 224, 204, 0.65); cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
 }
-.overlay button:hover { background: rgba(232, 224, 204, 0.1); border-color: #e8e0cc; }
+.overlay button:hover { background: rgba(150, 66, 38, 0.5); border-color: #e8e0cc; }
+.overlay button:focus-visible { outline: 2px solid #f6efdf; outline-offset: 4px; }
+.settings { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; width: min(100%, 520px); }
+.settings label { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; flex: 1 1 190px; text-align: left; font-size: 13px; color: #e8e0cc; }
+.settings input { appearance: none; grid-column: 1 / -1; width: 100%; min-height: 20px; margin: 0; background: transparent; cursor: pointer; }
+.settings input::-webkit-slider-runnable-track { height: 6px; border-radius: 4px; background: #271f1b; border: 1px solid #5a483b; }
+.settings input::-moz-range-track { height: 4px; border-radius: 4px; background: #271f1b; border: 1px solid #5a483b; }
+.settings input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 1px solid #d1b398; border-radius: 50%; background: #76553e; }
+.settings input::-moz-range-thumb { width: 14px; height: 14px; border: 1px solid #d1b398; border-radius: 50%; background: #76553e; }
+.settings input:focus-visible { outline: 2px solid #f6efdf; outline-offset: 3px; }
+.unavailable h1 { max-width: 700px; font-family: inherit; font-size: clamp(28px, 5vw, 44px); line-height: 1.15; letter-spacing: 0; animation: none; }
+.unavailable p { max-width: 540px; line-height: 1.6; }
+.unavailable .eyebrow { color: #d6a07b; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; }
+
+@media (max-height: 650px) {
+  .overlay { justify-content: safe center; gap: 10px; }
+  .overlay h1 { font-size: clamp(38px, 10vh, 80px); }
+  .unavailable h1 { font-size: clamp(28px, 5vw, 44px); }
+}
+@media (max-width: 600px) {
+  .hint { left: 50%; top: calc(50% + 45px); transform: translateX(-50%); max-width: 85%; text-align: center; }
+  .subtitle { max-width: 90%; bottom: 8%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay h1, .hand, .mouse.hold .btn { animation: none; }
+}
 
 @keyframes flicker {
   0%, 92%, 94%, 97%, 100% { opacity: 1; }

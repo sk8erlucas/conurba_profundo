@@ -252,7 +252,7 @@ export class Phone {
     this.group.add(this.body);
     this.mat = new THREE.MeshBasicMaterial({ map: this.tex, color: 0x000000, toneMapped: false });
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.148), this.mat);
-    screen.position.z = 0.0047;
+    screen.position.z = 0.0055;
     this.group.add(screen);
     const cam = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.003), new THREE.MeshStandardMaterial({ color: 0x050505 }));
     cam.position.set(-0.02, 0.06, -0.006);
@@ -952,10 +952,15 @@ export class Phone {
       bottom = H - 120;
     }
 
-    // mensajes de abajo hacia arriba
+    // Las burbujas más antiguas se recortan antes de la cabecera y el pie.
+    const top = 170;
+    g.save();
+    g.beginPath();
+    g.rect(0, top, W, bottom - top);
+    g.clip();
     const maxW = W * 0.7;
     let y = bottom;
-    for (let i = c.messages.length - 1; i >= 0 && y > 190; i--) {
+    for (let i = c.messages.length - 1; i >= 0 && y > top; i--) {
       const m = c.messages[i];
       const showName = !m.me && c.id === 'grupo' && (i === 0 || c.messages[i - 1].from !== m.from);
       if (m.kind === 'location') {
@@ -1043,6 +1048,7 @@ export class Phone {
       g.textAlign = 'right';
       g.fillText(m.time + (m.me ? (m.pending ? '  🕓' : '  ✓✓') : ''), x + bw - 16, y + h - 12);
     }
+    g.restore();
   }
 
   private photo(i: number) {

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { COUNTRY_JOIN, COUNTRY_APPROACH } from './path';
 import { tiledBox } from './textures';
 import type { Collider } from './walk';
 import type { Lamp } from './world';
 import { Laptop } from './laptop';
 
 /** la casa de Diego, en el country: lejos del recorrido (la niebla esconde todo lo demás) */
-export const HOME = new THREE.Vector3(-260, 0, 140);
+export const HOME = new THREE.Vector3(COUNTRY_JOIN.x + 60, 0, COUNTRY_JOIN.z - COUNTRY_APPROACH);
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...o });
 
@@ -79,7 +80,7 @@ export class Home {
     // ---------- afuera (el pasto, la calle y los vecinos los pone country.ts) ----------
     // camino de entrada para el auto y senda de lajas hasta la puerta
     box(3.6, 0.03, 26, concrete, 2.0, 0.015, 13);
-    for (let i = 0; i < 6; i++) box(0.7, 0.03, 0.5, concrete, 0.6 - i * 0.38, 0.016, 5.2 - i * 0.95);
+    for (let i = 0; i < 6; i++) box(0.7, 0.03, 0.5, concrete, 0.6 - i * 0.38, 0.027, 5.2 - i * 0.95);
     // cercos de ligustro
     for (const x of [-15, 15]) box(1, 1.6, 34, hedge, x, 0.8, 8);
     box(31, 1.6, 1, hedge, 0, 0.8, -9);
@@ -157,7 +158,7 @@ export class Home {
     box(0.36, 0.235, 0.012, std({ color: 0x1b1c1f, roughness: 0.5, metalness: 0.4 }), 0, 0.1175, -0.007, hinge);
     this.screenMat = new THREE.MeshBasicMaterial({ map: this.laptop.texture, toneMapped: false, color: new THREE.Color(0.85, 0.85, 0.85) });
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2125), this.screenMat);
-    screen.position.set(0, 0.1175, 0.0005);
+    screen.position.set(0, 0.1175, 0.002);
     hinge.add(screen);
     // mouse, taza, pila de pruebas para corregir
     box(0.06, 0.025, 0.1, black, -2.12, 0.775, -6.3, D);
@@ -184,10 +185,21 @@ export class Home {
     box(1.8, 0.5, 0.4, woodDark, 2.4, 0.25, -6.55);
     box(1.4, 0.8, 0.05, black, 2.4, 1.0, -6.6);
     this.walls.push({ x: 2.4, z: -6.55, w: 1.8, d: 0.4 });
-    box(2.6, 0.01, 1.8, std({ color: 0x5a2e2a, roughness: 1 }), 2.4, 0.022, -4.4);
-    box(0.35, 2.0, 1.4, wood, -4.6, 1.0, -1.4);
+    box(2.6, 0.01, 1.8, std({ color: 0x5a2e2a, roughness: 1 }), 2.4, 0.031, -4.4);
+    // Biblioteca abierta: fondo, laterales y estantes separados de los libros.
+    box(0.035, 1.94, 1.34, woodDark, -4.752, 1.00, -1.4);
+    for (const z of [-2.075, -0.725]) box(0.35, 2.0, 0.05, wood, -4.60, 1.0, z);
+    const spines = [0x6a2b1f, 0x1f3a5a, 0x5a5a2a, 0x30343a].map((color) => std({ color }));
+    for (let row = 0; row <= 4; row++) {
+      const y = 0.13 + row * 0.45;
+      box(0.34, 0.04, 1.30, wood, -4.59, y, -1.4);
+      if (row === 4) break;
+      for (let col = 0; col < 8 - row; col++) {
+        const h = 0.20 + ((row + col * 3) % 5) * 0.027;
+        box(0.22, h, 0.10, spines[(row + col) % spines.length], -4.57, y + 0.02 + h / 2, -1.94 + col * 0.133);
+      }
+    }
     this.walls.push({ x: -4.6, z: -1.4, w: 0.35, d: 1.4 });
-    for (let i = 0; i < 4; i++) box(0.25, 0.28, 1.2, std({ color: [0x6a2b1f, 0x1f3a5a, 0x5a5a2a, 0x2a2a2a][i] }), -4.55, 0.35 + i * 0.45, -1.4);
     // lámpara de pie del living
     const floorLampMat = std({ color: 0x221a10, emissive: 0xffd090, emissiveIntensity: 3.5 });
     box(0.03, 1.6, 0.03, black, 4.3, 0.8, -1.2);

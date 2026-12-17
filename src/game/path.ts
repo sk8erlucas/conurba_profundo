@@ -14,13 +14,19 @@ export interface Corner {
  * Recorrido "sobre rieles". El auto solo avanza/retrocede por este camino
  * y dobla solo. Coordenadas XZ en metros; el auto arranca mirando hacia -Z.
  */
+// El último tramo del barrio y el acceso comparten eje y sentido.
+export const COUNTRY_JOIN = { x: 20, z: -455 };
+export const COUNTRY_APPROACH = 185;
+export const COUNTRY_JOIN_OVERLAP = 3;
+export const PUNCTURE_BUFFER = 118;
+
 const BARRIO: [number, number][] = [
   [0, 8],
   [0, -110],
   [90, -110],
   [90, -230],
   [20, -230],
-  [20, -340],
+  [COUNTRY_JOIN.x, COUNTRY_JOIN.z - COUNTRY_JOIN_OVERLAP],
 ];
 
 const BARRIO_STREETS = ['Av. Los Ceibos', 'Calle Las Tunas', 'Pasaje 1532', 'Calle Sin Nombre', 'Calle El Ombú'];
@@ -58,14 +64,14 @@ export class RoadPath {
   polyline: THREE.Vector3[] = [];
   readonly streets: string[];
   readonly destination: string;
-  /** lo que falta después del final (el conurbano no termina en el descampado: quedan ~12 km) */
+  /** Distancia adicional fuera del recorrido anunciado por el GPS. */
   readonly extra: number;
 
   constructor(opts?: PathOpts) {
     const POINTS = opts?.points ?? BARRIO;
     const STREETS = (this.streets = opts?.streets ?? BARRIO_STREETS);
     this.destination = opts?.destination ?? DESTINATION;
-    this.extra = opts?.extra ?? 11800;
+    this.extra = opts?.extra ?? 0;
     const v = (p: [number, number]) => new THREE.Vector3(p[0], 0, p[1]);
     let prev = v(POINTS[0]);
     let acc = 0;
@@ -96,6 +102,10 @@ export class RoadPath {
     // la calle transversal del semáforo también cuenta
     if (!opts) for (let x = -70; x <= 70; x += 2) this.samples.push(new THREE.Vector3(x, 0, this.intersectionZ));
     for (let s = 0; s <= this.length; s += 4) this.polyline.push(this.pointAt(s));
+  }
+
+  get punctureS() {
+    return this.length - PUNCTURE_BUFFER;
   }
 
   private u(s: number) {

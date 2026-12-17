@@ -19,6 +19,7 @@ export class AudioSys {
   private radio?: { gain: GainNode; timer: number; bus: GainNode };
   radioOn = false;
   started = false;
+  private volume = 0.9;
   /** afuera del auto el motor se escucha más bajo y opaco */
   outside = false;
   private v = new THREE.Vector3();
@@ -33,7 +34,7 @@ export class AudioSys {
     }
     this.ctx = new AudioContext();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.9;
+    this.master.gain.value = this.volume;
     const comp = this.ctx.createDynamicsCompressor();
     this.master.connect(comp).connect(this.ctx.destination);
     this.amb = this.ctx.createGain();
@@ -54,6 +55,11 @@ export class AudioSys {
     for (const p of firePositions) this.fire(p);
     this.started = true;
     this.loadSamples();
+  }
+
+  setVolume(value: number) {
+    this.volume = THREE.MathUtils.clamp(value, 0, 1);
+    if (this.started) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.03);
   }
 
   // ---------- grabaciones (public/audio, ver CREDITS.md) ----------
@@ -642,6 +648,44 @@ export class AudioSys {
     }
   }
 
+  /** Tirón de la manija, con un segundo golpe seco cuando no cede. */
+  latch(pos: THREE.Vector3, jammed = false) {
+    const c = this.ctx;
+    const dest = this.out(pos, 2.8);
+    for (const delay of jammed ? [0, 0.13, 0.22] : [0]) {
+      const t = c.currentTime + delay;
+      const noise = this.src(this.white);
+      const filter = c.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = delay ? 760 : 1650;
+      filter.Q.value = 1.8;
+      const gain = c.createGain();
+      this.env(gain, t, delay ? 0.43 : 0.58, 0.005, 0.09);
+      noise.connect(filter).connect(gain).connect(dest);
+      noise.start(t);
+      noise.stop(t + 0.11);
+    }
+  }
+
+  windowMotor(pos: THREE.Vector3, down: boolean) {
+    const c = this.ctx;
+    const t = c.currentTime;
+    const motor = c.createOscillator();
+    const filter = c.createBiquadFilter();
+    const gain = c.createGain();
+    motor.type = 'triangle';
+    motor.frequency.setValueAtTime(down ? 140 : 165, t);
+    motor.frequency.linearRampToValueAtTime(down ? 110 : 135, t + 0.85);
+    filter.frequency.value = 480;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.13, t + 0.08);
+    gain.gain.linearRampToValueAtTime(0.09, t + 0.77);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.90);
+    motor.connect(filter).connect(gain).connect(this.out(pos, 2));
+    motor.start(t);
+    motor.stop(t + 0.92);
+  }
+
   /** las trabas de la puerta: suben y bajan */
   locks(pos?: THREE.Vector3, n = 4) {
     const c = this.ctx;
@@ -824,7 +868,7 @@ export class AudioSys {
    * Lluvia según dónde estés: 'car' (golpeteo en el techo, opaco), 'out' (abierta, brillante),
    * 'in' (adentro de la casa, lejana).
    */
-  setRain(intensity: number, where: 'car' | 'out' | 'in') {
+  setRain(intensity: number, where: 'car' | 'out' | 'in', windowOpen = 0) {
     if (!this.started) return;
     const c = this.ctx;
     if (!this.rain) {
@@ -869,14 +913,14 @@ export class AudioSys {
       const g = c.createGain();
       g.gain.value = 0;
       s.connect(f).connect(g).connect(this.master);
-      s.start(t, Math.random() * 30);
+      s.start(t, Math.random() * Math.min(30, s.loopEnd));
       this.rainRec = { g, f };
     }
     const rec = this.rainRec;
     if (rec) {
       const [g, hz] = where === 'car' ? [0.5, 1500] : where === 'out' ? [1.1, 14000] : [0.35, 700];
-      rec.g.gain.setTargetAtTime(g * Math.min(1, i * 1.3), t, 0.4);
-      rec.f.frequency.setTargetAtTime(hz, t, 0.3);
+      rec.g.gain.setTargetAtTime((g + 0.35 * windowOpen) * Math.min(1, i * 1.3), t, 0.4);
+      rec.f.frequency.setTargetAtTime(hz + 4200 * windowOpen, t, 0.3);
     }
     const synth = rec ? 0.35 : 1;
     const [hissG, hissHz, patG, patHz, roofG] =

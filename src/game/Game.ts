@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Input } from './input';
-import { RoadPath } from './path';
+import { COUNTRY_JOIN_OVERLAP, RoadPath } from './path';
 import { World } from './world';
-import { Car } from './car';
+import { Car, WINDOW_LABELS } from './car';
 import { Phone } from './phone';
 import { GPS } from './gps';
 import { AudioSys } from './audio';
@@ -13,7 +13,7 @@ import { Rain } from './rain';
 import { Home, HOME } from './home';
 import { Country } from './country';
 import { TireKit } from './tirekit';
-import { screen, hint, hintAction, fade, aiming } from '../ui/store';
+import { screen, hint, hintAction, fade, aiming, updateSubtitle, showHelp } from '../ui/store';
 
 export interface Interactable {
   object: THREE.Object3D;
@@ -41,6 +41,8 @@ const MIN_PR = 0.7;
 
 /** sensibilidad del dedo sobre la pantalla del celular */
 const FINGER = 1.5;
+
+export class RendererUnavailableError extends Error {}
 
 export class Game {
   renderer: THREE.WebGLRenderer;
@@ -86,7 +88,11 @@ export class Game {
 
   constructor(container: HTMLElement) {
     // sin antialias del canvas: el MSAA lo hace el post-proceso (ver post.ts)
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    try {
+      this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    } catch (error) {
+      throw new RendererUnavailableError('No se pudo iniciar WebGL', { cause: error });
+    }
     this.pixelRatio = this.maxPixelRatio = Math.min(devicePixelRatio, MAX_PR);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(innerWidth, innerHeight);
@@ -98,7 +104,7 @@ export class Game {
     this.renderer.shadowMap.autoUpdate = false;
     container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.01, 450);
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 450);
     this.scene.background = new THREE.Color(0x020203);
     this.scene.fog = new THREE.FogExp2(0x0b0705, 0.032);
     const hemi = new THREE.HemisphereLight(0x1c2236, 0x0a0806, 0.35);
@@ -110,14 +116,14 @@ export class Game {
     this.scene.add(this.car.group);
     this.phone = new Phone(this.car.phoneRest, this.camera);
     this.kit = new TireKit(this.car.group, this.car.flatTireLocal);
-    this.gps = new GPS(this.path);
+    this.country = new Country(this.scene);
+    this.gps = new GPS(this.path, this.country.path.length);
     this.car.setScreenTexture(this.gps.texture);
     this.post = new Post(this.renderer, this.scene, this.camera);
     this.walker = new Walker(this.scene);
     this.walker.onStep = () => this.audio.step();
     this.home = new Home(this.scene);
     this.world.addLamps(this.home.lamps);
-    this.country = new Country(this.scene);
     this.world.addLamps(this.country.lamps);
     this.rain = new Rain(this.scene, hemi);
     // adentro del auto y de la casa no llueve
@@ -216,6 +222,14 @@ export class Game {
         this.story.getOut();
       },
     });
+    car.windowSwitches.forEach((control, i) => this.interactables.push({
+      object: control,
+      hint: () => this.mode === 'car' ? `${car.windowsDown[i] ? 'Subir' : 'Bajar'} ventanilla ${WINDOW_LABELS[i]}` : null,
+      click: () => {
+        car.windowsDown[i] = !car.windowsDown[i];
+        audio.windowMotor(control.getWorldPosition(new THREE.Vector3()), car.windowsDown[i]);
+      },
+    }));
     for (const [zone, object] of [
       ['trunk', this.kit.trunkZone],
       ['tire', this.kit.tireZone],
@@ -263,13 +277,20 @@ export class Game {
     this.input.lock();
   }
 
+  setVolume(value: number) {
+    this.audio.setVolume(value);
+    this.gps.volume = THREE.MathUtils.clamp(value, 0, 1);
+    // La voz del navegador no pasa por Web Audio; la próxima indicación usa el volumen nuevo.
+    window.speechSynthesis?.cancel();
+  }
+
+  setBrightness(value: number) {
+    this.renderer.toneMappingExposure = THREE.MathUtils.clamp(value, 0.7, 1.7);
+  }
+
   end() {
-    this.fadeTarget = 1;
-    this.fadeSpeed = 0.35;
-    setTimeout(() => {
-      screen.value = 'end';
-      this.input.unlock();
-    }, 3000);
+    screen.value = 'end';
+    this.input.unlock();
   }
 
   /** fundido a negro (1) o de vuelta a la imagen (0) */
@@ -359,19 +380,23 @@ export class Game {
    * escena 8: el auto aparece afuera del country, sobre la tierra, mirando el portón.
    * Se maneja (W) por la avenida y la calle hasta la entrada de casa.
    */
-  arriveCountry() {
+  arriveCountry(continuous = false) {
     const { car, walker, home, audio, country, gps } = this;
     home.show();
     country.show();
     this.world.setPoolSize(5);
-    car.setPath(country.path, 2);
+    const speed = car.speed;
+    car.setPath(country.path, continuous ? Math.max(0, car.s - (this.path.length - COUNTRY_JOIN_OVERLAP)) : 2);
+    if (continuous) car.speed = speed;
     car.flat = 0;
     car.lift = 0;
     car.doorTarget = 0;
-    car.lookYaw = 0;
-    car.lookPitch = -0.05;
+    if (!continuous) {
+      car.lookYaw = 0;
+      car.lookPitch = -0.05;
+    }
     car.maxSpeed = 6;
-    if (!car.headlightsOn) car.toggleHeadlights();
+    if (!continuous && !car.headlightsOn) car.toggleHeadlights();
     if (this.mode !== 'car') {
       walker.leave();
       this.phone.group.visible = true;
@@ -382,8 +407,8 @@ export class Game {
       this.mode = 'car';
     }
     audio.outside = false;
-    // 00:44
-    gps.setPath(country.path, 44);
+    const [h, m] = gps.clock.split(':').map(Number);
+    gps.setPath(country.path, continuous ? h * 60 + m : 44);
     this.story.lockDrive = false;
   }
 
@@ -597,6 +622,8 @@ export class Game {
   }
 
   private update(dt: number) {
+    updateSubtitle(dt);
+    this.car.updateTrunk(dt);
     this.time += dt;
     const { car, input, phone, gps, world, audio, story } = this;
     if (this.mode !== 'car') return this.updateWalk(dt);
@@ -616,6 +643,7 @@ export class Game {
     // (en el country hay faroles por todos lados: la luz que entra al auto, más suave)
     car.setStreetLight(Math.max(0, 1 - near / 13) * (1 - 0.75 * this.country.inside));
     story.update(dt);
+    if (input.pressed.has('KeyH')) showHelp(story.getHelp());
     if (this.home.group.visible) this.home.update(dt);
     this.updateCountry(dt);
     this.updateRain(dt);
@@ -650,9 +678,9 @@ export class Game {
     let text = '';
     let action: 'click' | 'hold' | null = null;
     let holding = false;
-    const hit = hits[0];
-    const it = hit?.object.userData.interactable as Interactable | undefined;
-    if (hit && it) {
+    for (const hit of hits) {
+      const it = hit.object.userData.interactable as Interactable | undefined;
+      if (!it) continue;
       const h = it.hint(hit);
       if (h) {
         text = h;
@@ -662,6 +690,7 @@ export class Game {
           it.hold(dt);
           holding = true;
         }
+        break;
       }
     }
     if (!holding) this.story.tireRelease();
@@ -693,7 +722,7 @@ export class Game {
     rain.update(dt, this.time, this.camera, this.car.group);
     world.setWet(rain.wet);
     const where = this.mode === 'car' ? 'car' : this.home.group.visible && this.home.inside(this.walker.body.position) ? 'in' : 'out';
-    audio.setRain(rain.intensity, where);
+    audio.setRain(rain.intensity, where, this.mode === 'car' ? this.car.windowOpen : 0);
   }
 
   /** afuera del auto: caminar, linterna y el resto del mundo sigue andando */
@@ -737,6 +766,7 @@ export class Game {
     gps.update(dt, car.s, 0, car.yaw);
     world.update(dt, this.time, walker.body.position);
     story.update(dt);
+    if (input.pressed.has('KeyH')) showHelp(story.getHelp());
     if (home.group.visible) home.update(dt);
     this.updateCountry(dt);
     this.updateRain(dt);
@@ -893,7 +923,7 @@ export class Game {
     if (story.state === 'red' && car.s < this.path.stopS - 0.1) input.keys.add('KeyW');
     else if (story.state === 'red') input.keys.delete('KeyW');
     else if (wantStop || story.state === 'boarding') input.keys.delete('KeyW');
-    else if (story.state === 'drive' || story.state === 'passenger' || story.state === 'country') input.keys.add('KeyW');
+    else if (story.state === 'drive' || story.state === 'passenger' || story.state === 'returning' || story.state === 'country') input.keys.add('KeyW');
   }
 
   /** el mouse mueve el dedo sobre la pantalla del celular */

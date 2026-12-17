@@ -1,4 +1,5 @@
-import { screen, hint, hintAction, subtitle, fade, aiming, card, progress } from './store';
+import { useState } from 'preact/hooks';
+import { screen, hint, hintAction, subtitle, fade, aiming, card, progress, help } from './store';
 
 /** manito: la mira cuando apunta a algo que se puede usar */
 function Hand() {
@@ -29,10 +30,45 @@ function Mouse({ hold }: { hold: boolean }) {
 interface Props {
   onStart: () => void;
   onResume: () => void;
+  onVolume: (value: number) => void;
+  onBrightness: (value: number) => void;
+  initialBrightness: number;
 }
 
-export function App({ onStart, onResume }: Props) {
+export function RendererUnavailable() {
+  return (
+    <div class="overlay unavailable" role="alert">
+      <p class="eyebrow">CONURBA PROFUNDO</p>
+      <h1>No se pudo iniciar el juego</h1>
+      <p>Este navegador no pudo iniciar WebGL, necesario para mostrar el juego.</p>
+      <p>Probá activar la aceleración gráfica o abrirlo en otro navegador actualizado.</p>
+      <button onClick={() => location.reload()}>Reintentar</button>
+    </div>
+  );
+}
+
+export function App({ onStart, onResume, onVolume, onBrightness, initialBrightness }: Props) {
   const s = screen.value;
+  const [volume, setVolume] = useState(0.9);
+  const [brightness, setBrightness] = useState(initialBrightness);
+  const settings = (
+    <div class="settings" aria-label="Ajustes">
+      <label>Volumen <span>{Math.round(volume * 100)}%</span>
+        <input type="range" min="0" max="1" step="0.05" value={volume} onInput={(e) => {
+          const value = Number(e.currentTarget.value);
+          setVolume(value);
+          onVolume(value);
+        }} />
+      </label>
+      <label>Brillo <span>{Math.round(brightness * 100)}%</span>
+        <input type="range" min="0.7" max="1.7" step="0.05" value={brightness} onInput={(e) => {
+          const value = Number(e.currentTarget.value);
+          setBrightness(value);
+          onBrightness(value);
+        }} />
+      </label>
+    </div>
+  );
   return (
     <>
       <div class="fade" style={{ opacity: s === 'title' ? 0.35 : fade.value }} />
@@ -55,6 +91,7 @@ export function App({ onStart, onResume }: Props) {
               <div style={{ width: `${Math.round(progress.value * 100)}%` }} />
             </div>
           )}
+          {help.value && <div class="help">{help.value}</div>}
         </>
       )}
       {subtitle.value && s !== 'title' && (
@@ -73,13 +110,14 @@ export function App({ onStart, onResume }: Props) {
           </h1>
           <p class="tag">23:12 · en algún lugar del conurbano</p>
           <button onClick={onStart}>Arrancar</button>
+          {settings}
           <p class="warn">
             🎧 Ponete auriculares. Jugá solo. Jugá a oscuras.
             <br />
             Contiene sonidos fuertes, luces que parpadean y sustos.
           </p>
           <p class="controls">
-            <b>W</b> avanzar · <b>S</b> retroceder · <b>Mouse</b> mirar · <b>Click</b> usar · <b>Click derecho</b> guardar celular · <b>Esc</b> pausa
+            <b>W</b> avanzar · <b>S</b> retroceder · <b>Mouse</b> mirar · <b>Click</b> usar · <b>Click derecho</b> guardar celular · <b>H</b> pista · <b>Esc</b> pausa
             <br />
             A pie: <b>WASD</b> caminar · <b>Shift</b> correr · <b>F</b> linterna · <b>C</b> mirar el celular
             <br />
@@ -89,9 +127,11 @@ export function App({ onStart, onResume }: Props) {
       )}
 
       {s === 'paused' && (
-        <div class="overlay" onClick={onResume}>
+        <div class="overlay">
           <h2>Pausa</h2>
-          <p>Click para seguir</p>
+          {settings}
+          <p class="controls">Al volver: H para una pista · Esc para pausar</p>
+          <button onClick={onResume}>Seguir jugando</button>
         </div>
       )}
 
@@ -99,7 +139,7 @@ export function App({ onStart, onResume }: Props) {
         <div class="overlay">
           <h2>Fin</h2>
           <p>Diego llegó. Los pibes ya se estaban peleando.</p>
-          <p class="tag">Prototipo · Próximamente: lo que había en el baúl</p>
+          <p class="tag">Una noche larga. Una partida pendiente.</p>
           <p class="credits">
             Modelos (CC BY 4.0, Sketchfab): «2009 Skoda Superb» por BHP3D · «Person» por scanontherun
             <br />
