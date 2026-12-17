@@ -262,6 +262,7 @@ export class World {
       }
 
     // ---------- casas ----------
+    const serviceAnchors: THREE.Vector3[] = [];
     for (const side of [-1, 1]) {
       let s = 2;
       while (s < path.length + 10) {
@@ -285,7 +286,7 @@ export class World {
             new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)),
             new THREE.Vector3(1, 1, 1),
           );
-          this.house(b, M2, w, d, gap, 0, r, mats, graffiti);
+          serviceAnchors.push(this.house(b, M2, w, d, gap, 0, r, mats, graffiti));
           nanduYard(scene, M2, w + gap, 3.6);
           const at = new THREE.Vector3(0.6, 0, 2.3).applyMatrix4(M2);
           this.nandu = new Nandu(scene, at, yaw);
@@ -299,7 +300,7 @@ export class World {
           this.lamps.push({ pos: bulb.position.clone(), on: true, flicker: false, mat: bulbMat, power: 0.22, color: 0xffc080 });
         } else if (this.footprintClear(M, w + gap, d, 4.4)) {
           if (chance(r, 0.1)) this.emptyLot(b, M, w + gap, r, mats);
-          else this.house(b, M, w, d, gap, onAsphalt ? 0 : range(r, 1, 2.5), r, mats, graffiti);
+          else serviceAnchors.push(this.house(b, M, w, d, gap, onAsphalt ? 0 : range(r, 1, 2.5), r, mats, graffiti));
           // segunda fila: siluetas al fondo
           if (chance(r, 0.75)) {
             const back = new THREE.Matrix4().multiplyMatrices(M, new THREE.Matrix4().makeTranslation(range(r, -1, 1), 0, -d - range(r, 1.5, 4)));
@@ -376,12 +377,16 @@ export class World {
       sag(a, c, 0.7);
       sag(a.clone().setY(a.y - 0.35), c.clone().setY(c.y - 0.35), 0.9);
     }
-    // cables "colgados" a las casas
+    // Las acometidas terminan en aisladores de fachadas existentes.
     for (const p of poles) {
-      for (let k = 0; k < 2; k++) {
-        const ang = r() * Math.PI * 2;
-        const to = new THREE.Vector3(p.x + Math.cos(ang) * range(r, 8, 14), range(r, 2.8, 3.4), p.z + Math.sin(ang) * range(r, 8, 14));
-        sag(p.clone().setY(p.y - 0.5), to, 0.5);
+      const nearby = serviceAnchors
+        .map((anchor) => ({ anchor, distance: p.distanceToSquared(anchor) }))
+        .filter(({ distance }) => distance < 17 ** 2)
+        .sort((a, b) => a.distance - b.distance);
+      for (const { anchor } of nearby.slice(0, 2)) {
+        serviceAnchors.splice(serviceAnchors.indexOf(anchor), 1);
+        b.add(new THREE.BoxGeometry(0.10, 0.10, 0.10), mats.iron, I, anchor.toArray());
+        sag(p.clone().add(new THREE.Vector3(0, -0.5, 0)), anchor, 0.4);
       }
     }
     const wg = new THREE.BufferGeometry();
@@ -621,6 +626,7 @@ export class World {
         b.add(new THREE.BoxGeometry(lotW, 0.03, 0.03), mats.iron, M, [fx, 1.7, fenceDist]);
       }
     }
+    return new THREE.Vector3(-w / 2 + 0.32, h - 0.18, 0.045).applyMatrix4(M);
   }
 
   private emptyLot(b: Batcher, M: THREE.Matrix4, w: number, r: RNG, mats: any) {

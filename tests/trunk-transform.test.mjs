@@ -17,6 +17,10 @@ for (const [name, position, yaw] of [
     car.group = new THREE.Group();
     car.group.position.fromArray(position);
     car.group.rotation.y = yaw;
+    car.trunkLids = [];
+    car.trunkAngle = 0;
+    car.trunkTarget = 0;
+    car.trunkSplit = { value: 0 };
     car.trunkPivot = new THREE.Group();
     car.trunkPivot.position.set(0.4, 0.98, 1.77);
     car.trunkPivot.userData.fallback = { visible: true };
@@ -41,9 +45,17 @@ for (const [name, position, yaw] of [
       const difference = point.clone().applyMatrix4(body.matrixWorld).distanceTo(point.clone().applyMatrix4(lid.matrixWorld));
       assert.ok(difference < 1e-6, `tapa desalineada por ${difference} metros`);
     }
+    assert.equal(lid.visible, false, 'no debe dibujarse una segunda tapa con el baúl cerrado');
     const before = lid.getWorldPosition(new THREE.Vector3());
-    car.trunkPivot.rotation.x = -1.27;
+    car.trunkTarget = 1;
+    car.updateTrunk(1);
+    assert.equal(lid.visible, true);
+    assert.equal(car.trunkSplit.value, 1);
     car.group.updateMatrixWorld(true);
     assert.ok(before.distanceTo(lid.getWorldPosition(new THREE.Vector3())) > 0.1, 'la tapa debe girar alrededor de la bisagra');
+    car.trunkTarget = 0;
+    car.updateTrunk(2);
+    assert.equal(lid.visible, false);
+    assert.equal(car.trunkSplit.value, 0);
   });
 }

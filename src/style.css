@@ -74,7 +74,11 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color:
 .overlay button:focus-visible { outline: 2px solid #f6efdf; outline-offset: 4px; }
 .settings { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; width: min(100%, 520px); }
 .settings label { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; flex: 1 1 190px; text-align: left; font-size: 13px; color: #e8e0cc; }
-.settings input { grid-column: 1 / -1; width: 100%; accent-color: #c99467; cursor: pointer; }
+.settings input { appearance: none; grid-column: 1 / -1; width: 100%; min-height: 20px; margin: 0; background: transparent; cursor: pointer; }
+.settings input::-webkit-slider-runnable-track { height: 6px; border-radius: 4px; background: #271f1b; border: 1px solid #5a483b; }
+.settings input::-moz-range-track { height: 4px; border-radius: 4px; background: #271f1b; border: 1px solid #5a483b; }
+.settings input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 1px solid #d1b398; border-radius: 50%; background: #76553e; }
+.settings input::-moz-range-thumb { width: 14px; height: 14px; border: 1px solid #d1b398; border-radius: 50%; background: #76553e; }
 .settings input:focus-visible { outline: 2px solid #f6efdf; outline-offset: 3px; }
 .unavailable h1 { max-width: 700px; font-family: inherit; font-size: clamp(28px, 5vw, 44px); line-height: 1.15; letter-spacing: 0; animation: none; }
 .unavailable p { max-width: 540px; line-height: 1.6; }

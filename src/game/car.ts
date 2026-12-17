@@ -7,6 +7,34 @@ import type { Collider } from './walk';
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o });
 
+/** Pictogramas discretos, impresos sobre los mandos. */
+function controlIcon(symbol: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.strokeStyle = '#c0c6bc';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (symbol === 'lights') {
+    ctx.ellipse(25, 32, 12, 17, 0, -Math.PI / 2, Math.PI / 2);
+    ctx.closePath();
+    for (const y of [23, 32, 41]) { ctx.moveTo(43, y); ctx.lineTo(55, y + 4); }
+  } else if (symbol === 'power') {
+    ctx.arc(32, 34, 15, -Math.PI / 4, 5 * Math.PI / 4);
+    ctx.moveTo(32, 14);
+    ctx.lineTo(32, 31);
+  } else {
+    ctx.moveTo(10, 46); ctx.lineTo(17, 21); ctx.lineTo(50, 15); ctx.lineTo(54, 46); ctx.closePath();
+    ctx.moveTo(25, 34); ctx.lineTo(38, 34);
+  }
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+}
+
 /**
  * Auto en primera persona "sobre rieles": W avanza, S retrocede, dobla solo.
  * El origen del grupo está en el piso, debajo de la cabeza del conductor.
@@ -42,7 +70,7 @@ export class Car {
   /** rueda trasera derecha reventada: el auto queda inclinado (0..1) */
   flat = 0;
   /** dónde está la rueda trasera derecha (local del auto) */
-  readonly flatTireLocal = new THREE.Vector3(1.2, 0.34, 1.82);
+  readonly flatTireLocal = new THREE.Vector3(1.2, 0.34, 1.77);
   /** levantado con el crique (metros) */
   lift = 0;
   /** se balancea solo (alguien se mueve adentro), decae solo */
@@ -235,14 +263,28 @@ export class Car {
     add(new THREE.BoxGeometry(0.27, 0.18, 0.03), plastic, 0.42, 0.9, -0.585, -0.25);
     this.screen = add(new THREE.PlaneGeometry(0.25, 0.156), new THREE.MeshBasicMaterial({ color: 0x000000 }), 0.42, 0.9, -0.567, -0.25);
 
-    // perillas
-    this.headlightKnob = add(new THREE.CylinderGeometry(0.024, 0.024, 0.03, 16), std({ color: 0x2a2a2a, roughness: 0.5 }), -0.32, 0.88, -0.585, Math.PI / 2 - 0.25);
-    this.radioKnob = add(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 16), std({ color: 0x2a2a2a, roughness: 0.5 }), 0.42, 0.78, -0.585, Math.PI / 2 - 0.25);
-    const ledMat = new THREE.MeshBasicMaterial({ color: 0x3fff9a });
-    const led = new THREE.Mesh(new THREE.CircleGeometry(0.004, 8), ledMat);
-    led.position.set(0, 0.016, 0);
-    led.rotation.x = -Math.PI / 2;
-    this.headlightKnob.add(led);
+    // Mandos montados al ras, con aro, estrías y marca de orientación.
+    const dial = (radius: number, x: number, y: number, z: number, symbol: string) => {
+      const knob = add(new THREE.CylinderGeometry(radius, radius * 1.09, 0.014, 32), plastic, x, y, z, Math.PI / 2 - 0.25);
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.23, radius * 1.23, 0.007, 32), plastic2);
+      bezel.position.y = -0.007;
+      knob.add(bezel);
+      const marker = new THREE.Mesh(new THREE.PlaneGeometry(radius * 1.24, radius * 1.24), controlIcon(symbol));
+      marker.rotation.x = -Math.PI / 2;
+      marker.position.y = 0.0074;
+      knob.add(marker);
+      const groove = new THREE.BoxGeometry(radius * 0.12, 0.009, 0.002);
+      for (let i = 0; i < 16; i++) {
+        const a = i * Math.PI / 8;
+        const rib = new THREE.Mesh(groove, plastic2);
+        rib.position.set(Math.sin(a) * radius, 0, Math.cos(a) * radius);
+        rib.rotation.y = a;
+        knob.add(rib);
+      }
+      return knob;
+    };
+    this.headlightKnob = dial(0.024, -0.32, 0.88, -0.585, 'lights');
+    this.radioKnob = dial(0.021, 0.42, 0.78, -0.585, 'power');
 
     // el celular descansa en la consola, boca arriba
     this.phoneRest.position.set(0.42, 0.68, -0.3);
@@ -300,13 +342,17 @@ export class Car {
 
     // Apoyabrazos, mando del levantavidrios y rejilla en la puerta del conductor.
     const trim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.46), plastic2);
-    trim.position.set(0.11, 0.82, 0.72);
+    trim.position.set(0.085, 0.81, 1.04);
     const grille = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.02, 20), plastic);
     grille.rotation.z = Math.PI / 2;
     grille.position.set(0.015, 0.46, 0.39);
     this.windowSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.023, 0.105), plastic);
-    this.windowSwitch.position.set(0.14, 0.866, 0.63);
-    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.003, 0.032), new THREE.MeshBasicMaterial({ color: 0x70877e }));
+    this.windowSwitch.position.set(0.094, 0.851, 0.99);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.063, 0.007, 0.083), plastic2);
+    edge.position.y = 0.008;
+    this.windowSwitch.add(edge);
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.038, 0.038), controlIcon('window'));
+    mark.rotation.x = -Math.PI / 2;
     mark.position.y = 0.012;
     this.windowSwitch.add(mark);
     this.doorPivot.add(trim, grille, this.windowSwitch);
@@ -381,7 +427,6 @@ export class Car {
       }
     });
     this.group.add(model);
-    this.buildFlatTire();
     // la puerta del conductor (vidrio incluido) pasa a colgar de la bisagra
     this.group.updateMatrixWorld(true);
     const door: THREE.Object3D[] = [];
@@ -428,114 +473,65 @@ export class Car {
     this.modelLoaded = true;
   }
 
-  /** la goma reventada (trasera derecha): aplastada contra el piso, con un tajo y jirones */
-  private flatTire = new THREE.Group();
-  private buildFlatTire() {
-    const rubber = std({ color: 0x0b0b0b, roughness: 0.97 });
-    // perfil de la goma (radio, ancho) girado alrededor del eje
-    const R = 0.345;
-    const r0 = 0.235;
-    const hw = 0.115;
-    const prof: THREE.Vector2[] = [];
-    const N = 14;
-    for (let i = 0; i <= N; i++) {
-      const a = (i / N) * Math.PI;
-      // de la pestaña interna a la externa pasando por la banda de rodamiento
-      prof.push(new THREE.Vector2(r0 + (R - r0) * Math.sin(a) ** 0.6, -Math.cos(a) * hw));
-    }
-    const geo = new THREE.LatheGeometry(prof, 48);
-    // eje de la rueda = X del auto
-    geo.rotateZ(Math.PI / 2);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      // abajo: se aplasta contra el piso y los flancos se abomban
-      const floor = -0.235;
-      if (v.y < -0.12) {
-        const k = Math.min(1, (-0.12 - v.y) / 0.15);
-        v.x *= 1 + 0.7 * k;
-        v.z *= 1 + 0.18 * k;
-      }
-      if (v.y < floor) v.y = floor + (v.y - floor) * 0.15;
-      // arrugas en el flanco
-      v.x += Math.sin(Math.atan2(v.y, v.z) * 9) * 0.006 * (v.y < 0 ? 1 : 0.3);
-      pos.setXYZ(i, v.x, v.y, v.z);
-    }
-    geo.computeVertexNormals();
-    const tire = new THREE.Mesh(geo, rubber);
-    tire.castShadow = true;
-    tire.receiveShadow = true;
-    this.flatTire.add(tire);
-    // el tajo en el flanco de afuera: la tela de adentro, clara y deshilachada
-    const cut = new THREE.Shape();
-    const pts: [number, number][] = [];
-    for (let i = 0; i <= 16; i++) {
-      const t = i / 16;
-      pts.push([-0.12 + t * 0.24, Math.sin(t * Math.PI) * 0.03 + (i % 2 ? 0.012 : -0.008)]);
-    }
-    for (let i = 16; i >= 0; i--) {
-      const t = i / 16;
-      pts.push([-0.12 + t * 0.24, -Math.sin(t * Math.PI) * 0.026 + (i % 2 ? -0.01 : 0.006)]);
-    }
-    cut.moveTo(pts[0][0], pts[0][1]);
-    for (const [x, y] of pts.slice(1)) cut.lineTo(x, y);
-    // en el plano del flanco (normal +X), largo a lo largo de la circunferencia
-    const cutGeo = new THREE.ShapeGeometry(cut).rotateY(Math.PI / 2).rotateX(Math.PI / 2);
-    const holder = new THREE.Group();
-    holder.rotation.x = 0.5; // abajo y hacia atrás, donde se ve parado al lado de la rueda
-    const gash = new THREE.Mesh(cutGeo, std({ color: 0x8a7a62, roughness: 1, side: THREE.DoubleSide }));
-    gash.position.set(hw * 1.1, 0, 0.29);
-    gash.scale.set(1, 1.25, 1.15);
-    holder.add(gash);
-    const inner = new THREE.Mesh(cutGeo, new THREE.MeshBasicMaterial({ color: 0x050403 }));
-    inner.scale.set(1, 1.3, 0.6);
-    inner.position.set(hw * 1.1 + 0.002, 0, 0.29);
-    holder.add(inner);
-    this.flatTire.add(holder);
-    // jirones de goma tirados al lado
-    for (const [x, z, ry, w] of [
-      [0.32, 0.25, 0.6, 0.16],
-      [0.45, -0.32, -0.9, 0.11],
-      [0.22, -0.5, 2.1, 0.08],
-    ]) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, 0.045), rubber);
-      strip.position.set(x, -0.33, z);
-      strip.rotation.set(0.1, ry, 0.15);
-      this.flatTire.add(strip);
-    }
-    this.flatTire.position.copy(this.flatTireLocal);
-    this.flatTire.visible = false;
-    this.group.add(this.flatTire);
-  }
+  private damage = { value: 0 };
+  private trunkSplit = { value: 0 };
+  private trunkLids: THREE.Mesh[] = [];
 
   /** La tapa viene soldada al mesh principal: cada copia dibuja su lado del corte. */
   private addModelTrunk(model: THREE.Object3D) {
     const carInverse = this.group.matrixWorld.clone().invert();
     const body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
     model.traverse((o) => {
-      if (o instanceof THREE.Mesh && /^visut_primary|^bump_front_ok_bump_front_ok\.2/.test(o.name)
+      if (o instanceof THREE.Mesh && /^(visut_primary|bump_front_ok_bump_front_ok2_|IVIRZIVIR_IVIRZIVIR2_)/.test(o.name)
           && o.material instanceof THREE.MeshStandardMaterial) body.push(o);
     });
     for (const mesh of body) {
       const source = mesh.material;
       const local = carInverse.clone().multiply(mesh.matrixWorld);
+      const inverseLocal = local.clone().invert();
+      const wheel = mesh.name.startsWith('visut_primary');
       const make = (lid: boolean) => {
         const mat = source.clone();
         mat.onBeforeCompile = (shader, renderer) => {
           source.onBeforeCompile(shader, renderer);
           shader.uniforms.trunkLocal = { value: local };
+          shader.uniforms.trunkSplit = this.trunkSplit;
+          shader.uniforms.tireDamage = this.damage;
+          if (wheel && !lid) shader.uniforms.carToMesh = { value: inverseLocal };
           shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', '#include <common>\nuniform mat4 trunkLocal; varying vec3 trunkPos;')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\ntrunkPos = (trunkLocal * vec4(position, 1.0)).xyz;');
+            .replace('#include <common>', '#include <common>\nuniform mat4 trunkLocal; uniform mat4 carToMesh; uniform float tireDamage; varying vec3 trunkPos;')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+              trunkPos = (trunkLocal * vec4(position, 1.0)).xyz;
+              ${wheel && !lid ? `
+                vec2 offset = trunkPos.yz - vec2(0.34, 1.77);
+                float side = smoothstep(0.90, 1.04, trunkPos.x);
+                float rubber = smoothstep(0.205, 0.28, length(offset)) * (1.0 - smoothstep(0.34, 0.39, length(offset)));
+                float lower = 1.0 - smoothstep(0.045, 0.18, trunkPos.y);
+                vec3 crushed = trunkPos + tireDamage * side * rubber * lower
+                  * vec3(0.045, 0.070, 0.25 * offset.y);
+                transformed = (carToMesh * vec4(crushed, 1.0)).xyz;
+              ` : ''}
+            `);
           shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying vec3 trunkPos;')
+            .replace('#include <common>', '#include <common>\nvarying vec3 trunkPos; uniform float trunkSplit; uniform float tireDamage;')
             .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
               bool lid = trunkPos.z > 1.77 && trunkPos.y > 0.76 && trunkPos.y < 1.12
                 && abs(trunkPos.x - 0.4) < 0.72;
-              if (${lid ? '!lid' : 'lid'}) discard;`);
+              if (${lid ? '!lid' : 'lid && trunkSplit > 0.5'}) discard;`)
+            .replace('#include <map_fragment>', `#include <map_fragment>
+              ${wheel && !lid ? `
+                vec2 o = trunkPos.yz - vec2(0.34, 1.77);
+                float tireRadius = length(o);
+                float notch = abs(o.y + 0.18 + (o.x + 0.22) * 0.8 + 0.007 * sin(o.x * 160.0));
+                if (trunkPos.x > 1.16 && o.x < -0.09 && tireRadius > 0.255 && tireRadius < 0.333 && notch < 0.025) {
+                  float cords = step(0.70, fract((o.x + o.y * 0.18) * 430.0));
+                  vec3 exposed = mix(vec3(0.012), vec3(0.32, 0.24, 0.15), cords * smoothstep(0.007, 0.024, notch));
+                  diffuseColor.rgb = mix(diffuseColor.rgb, exposed, tireDamage * (1.0 - smoothstep(0.018, 0.025, notch)));
+                }
+              ` : ''}
+            `);
         };
-        mat.customProgramCacheKey = () => `trunk-${source.customProgramCacheKey()}-${lid}`;
+        mat.customProgramCacheKey = () => `trunk-${source.customProgramCacheKey()}-${lid}-${wheel}`;
         return mat;
       };
       const lid = mesh.clone(false);
@@ -543,14 +539,19 @@ export class Car {
       // Conserva las transformaciones del modelo y del auto al mover la copia a la bisagra.
       mesh.parent!.add(lid);
       this.trunkPivot.attach(lid);
+      lid.visible = false;
+      this.trunkLids.push(lid);
       mesh.material = make(false);
     }
     if (body.length) this.trunkPivot.userData.fallback.visible = false;
   }
 
   updateTrunk(dt: number) {
-    this.trunkAngle = THREE.MathUtils.damp(this.trunkAngle, this.trunkTarget, 5.5, dt);
+    this.trunkAngle = this.parked ? 0 : THREE.MathUtils.damp(this.trunkAngle, this.trunkTarget, 5.5, dt);
     this.trunkPivot.rotation.x = -1.27 * this.trunkAngle;
+    const opening = !this.parked && (this.trunkTarget > 0 || this.trunkAngle > 0.002);
+    this.trunkSplit.value = Number(opening);
+    for (const lid of this.trunkLids) lid.visible = opening;
   }
 
   /** 0..1 según qué tan cerca hay un farol prendido */
@@ -690,8 +691,9 @@ export class Car {
     this.rock = Math.max(0, this.rock - dt * 0.4);
     const rock = this.rock * Math.sin(performance.now() * 0.011) * 0.025;
     const tilt = this.flat * (1 - Math.min(1, this.lift / 0.08));
-    this.group.rotation.set(-this.lurchX * 0.05 + tilt * 0.012 + rock * 0.3, this.yaw, bump * 0.8 - tilt * 0.03 + this.lift * 0.25 + rock);
-    this.flatTire.visible = this.flat > 0.5 && !this.parked;
+    this.group.rotation.set(-this.lurchX * 0.05 + tilt * 0.012 + rock * 0.3, this.yaw, bump * 0.8 - tilt * 0.055 + this.lift * 0.25 + rock);
+    this.damage.value = this.parked ? 0 : this.flat;
+    this.group.position.y -= 0.055 * tilt;
     this.windowOpen = THREE.MathUtils.damp(this.windowOpen, Number(this.windowDown), 3.5, dt);
     this.windowGlass.position.y = this.windowTop - 0.43 * this.windowOpen;
     this.windowGlass.visible = this.windowOpen < 0.96;
